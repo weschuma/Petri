@@ -1,0 +1,2150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Petri — a microbial territory sim</title>
+<style>
+  :root{
+    --ink:#c9d6c4;
+    --ink-dim:#7e8c7c;
+    --line:rgba(150,180,150,0.22);
+    --panel:rgba(10,14,12,0.72);
+    --accent:#8fe6c0;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#050706;overflow:hidden;
+    font-family:"Consolas","SF Mono","DejaVu Sans Mono",monospace;color:var(--ink);
+    -webkit-font-smoothing:antialiased;user-select:none}
+  #game{position:fixed;inset:0;display:block;cursor:crosshair}
+  .panel{
+    position:fixed;background:var(--panel);border:1px solid var(--line);
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+    padding:10px 12px;font-size:11.5px;line-height:1.5;letter-spacing:.02em;
+    box-shadow:0 0 0 1px rgba(0,0,0,.5), 0 8px 30px rgba(0,0,0,.5);
+  }
+  .panel h2{margin:0 0 6px;font-size:10px;letter-spacing:.22em;text-transform:uppercase;
+    color:var(--ink-dim);font-weight:600}
+  #hud-top{top:12px;left:12px;min-width:210px}
+  #hud-colonies{display:flex;flex-direction:column;gap:3px;margin-top:4px}
+  .colrow{display:flex;align-items:center;gap:7px;font-size:11px}
+  .swatch{width:9px;height:9px;border-radius:2px;flex:none;box-shadow:0 0 6px currentColor}
+  .colrow .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .colrow .ct{font-variant-numeric:tabular-nums;color:var(--ink)}
+  .colrow.dead{opacity:.35;text-decoration:line-through}
+  #hud-ctl{top:12px;right:12px;display:flex;gap:6px;padding:8px;
+    flex-wrap:wrap;justify-content:flex-end;max-width:min(58vw,600px)}
+  .mini{font:inherit;font-size:10px;letter-spacing:.16em;text-transform:uppercase;
+    padding:6px 11px;border:1px solid var(--line);background:rgba(255,255,255,.02);
+    color:var(--ink-dim);cursor:pointer;transition:.15s}
+  .mini:hover{border-color:rgba(160,220,180,.5);color:var(--ink)}
+  .mini.warn{border-color:#e08a78;color:#e08a78;background:rgba(224,138,120,.10)}
+  .mini.sel-on{border-color:var(--accent);color:var(--accent);background:rgba(140,230,190,.10)}
+  .mini.sel-atk{border-color:#e8705a;color:#e8705a;background:rgba(232,112,90,.10)}
+  .mini.sel-hunt{border-color:#e8b878;color:#e8b878;background:rgba(232,184,120,.10)}
+  #hud-sel{bottom:12px;left:12px;width:268px}
+  #hud-help{bottom:12px;right:12px;width:238px;color:var(--ink-dim)}
+  #hud-help b{color:var(--ink);font-weight:600}
+  #hud-help .k{display:inline-block;min-width:52px;color:var(--accent)}
+  .trait{display:flex;align-items:center;gap:6px;margin:2px 0}
+  .trait .tn{width:118px;color:var(--ink-dim)}
+  .trait .pips{display:flex;gap:2px}
+  .pip{width:7px;height:7px;border:1px solid rgba(160,200,170,.35);border-radius:1px}
+  .pip.on{background:var(--accent);border-color:var(--accent);box-shadow:0 0 5px var(--accent)}
+  .bar{height:5px;background:rgba(255,255,255,.07);border:1px solid var(--line);position:relative;margin:3px 0 6px}
+  .bar > i{position:absolute;inset:0;transform-origin:left;display:block}
+  .muted{color:var(--ink-dim)}
+  #toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);
+    font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);
+    text-shadow:0 0 12px rgba(140,230,190,.5);pointer-events:none;opacity:0;transition:opacity .4s}
+  #overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;
+    background:radial-gradient(ellipse at center,rgba(8,14,11,.86),rgba(2,4,3,.97));z-index:20}
+  #overlay.hidden{display:none}
+  .card{width:min(680px,92vw);max-height:92vh;overflow:auto;border:1px solid var(--line);
+    background:rgba(8,12,10,.9);padding:26px 30px;box-shadow:0 30px 80px rgba(0,0,0,.7)}
+  .card h1{margin:0;font-size:26px;letter-spacing:.34em;text-transform:uppercase;font-weight:400}
+  .card .sub{color:var(--ink-dim);font-size:11.5px;margin:8px 0 22px;line-height:1.7}
+  .card h3{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-dim);
+    margin:18px 0 8px;font-weight:600}
+  .opts{display:flex;gap:8px;flex-wrap:wrap}
+  .opt{padding:7px 13px;border:1px solid var(--line);background:rgba(255,255,255,.02);
+    cursor:pointer;font:inherit;font-size:11.5px;color:var(--ink-dim);transition:.15s}
+  .opt:hover{border-color:rgba(160,220,180,.5);color:var(--ink)}
+  .opt.sel{border-color:var(--accent);color:var(--accent);background:rgba(140,230,190,.08);
+    box-shadow:inset 0 0 18px rgba(140,230,190,.09)}
+  .opt small{display:block;color:var(--ink-dim);font-size:9.5px;margin-top:2px;letter-spacing:.04em}
+  .opt.sel small{color:rgba(200,235,215,.6)}
+  #start{margin-top:26px;width:100%;padding:13px;border:1px solid var(--accent);color:var(--accent);
+    background:rgba(140,230,190,.07);font:inherit;font-size:12px;letter-spacing:.28em;
+    text-transform:uppercase;cursor:pointer;transition:.15s}
+  #start:hover{background:rgba(140,230,190,.16);box-shadow:0 0 26px rgba(140,230,190,.22)}
+  .legend{columns:2;column-gap:26px;font-size:11px;color:var(--ink-dim);line-height:1.75}
+  .legend b{color:var(--ink);font-weight:600}
+  .end-title{font-size:30px;letter-spacing:.3em}
+  #hud-sel.hidden,#hud-help.hidden{display:none}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div class="panel" id="hud-top">
+  <h2>Culture <span id="clock" class="muted" style="float:right;letter-spacing:.06em"></span></h2>
+  <div id="hud-colonies"></div>
+  <div class="muted" style="margin-top:6px;font-size:10.5px" id="hud-food"></div>
+</div>
+
+<div class="panel" id="hud-ctl">
+  <button class="mini sel-on" id="btn-audio" tabindex="-1">audio: on</button>
+  <button class="mini sel-on" id="btn-music" tabindex="-1">music: on</button>
+  <button class="mini" id="btn-full" tabindex="-1">fullscreen</button>
+  <button class="mini" id="btn-mode" tabindex="-1">mode: —</button>
+  <button class="mini" id="btn-pause" tabindex="-1">pause</button>
+  <button class="mini" id="btn-restart" tabindex="-1">restart</button>
+</div>
+
+<div class="panel hidden" id="hud-sel"></div>
+
+<div class="panel" id="hud-help">
+  <h2>Manipulation</h2>
+  <div><span class="k">Click</span> select cell</div>
+  <div><span class="k">Drag</span> box-select</div>
+  <div><span class="k">Click/RMB</span> move order</div>
+  <div><span class="k">Click foe</span> chase it (or an amoeba)</div>
+  <div><span class="k">W A S D</span> steer directly</div>
+  <div><span class="k">Space</span> halt</div>
+  <div><span class="k">R</span> replicate</div>
+  <div><span class="k">Tab</span> select all · tap twice to clear</div>
+  <div><span class="k">Esc</span> clear selection</div>
+  <div><span class="k">Wheel</span> focus depth (zoom)</div>
+  <div><span class="k">Arrows</span> pan stage · <b>C</b> centre</div>
+  <div><span class="k">P</span> pause · <b>?</b> hide this</div>
+  <div class="muted" style="margin-top:4px">dragging a box over empty<br>ground also clears it</div>
+  <div><span class="k">F</span> forage · <b>H</b> hunt · <b>G</b> attack</div>
+  <div><span class="k">F11</span> fullscreen · <b>M</b> mute</div>
+  <div><span class="k">N</span> restart (press twice)</div>
+</div>
+
+<div id="toast"></div>
+
+<div id="overlay">
+  <div class="card" id="card"></div>
+</div>
+
+<script>
+"use strict";
+(function(){
+/* ══════════════════════════════════════════════════════════════════════════
+   PETRI — top-down microbial RTS rendered as phase-contrast microscopy.
+   Single file, no dependencies. Canvas 2D.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+const CFG = {
+  dishR: 1500,
+  // No population cap. Colonies are limited by the dish's food supply instead:
+  // growth stalls where replication cost outpaces what the agar can replenish.
+  maxPellets: 900,
+
+  energyMax: 100,
+  drainIdle: 0,             // resting cells hold their energy indefinitely
+  drainMove: 2.20,          // energy/sec at full swimming speed — motion is the only tax
+  startEnergy: 74,
+
+  baseSpeed: 56,            // world units/sec
+  speedPerLvl: 0.20,
+
+  replCost: 44,
+  replMin: 70,              // energy needed to begin
+  replTime: 6.4,            // seconds
+  replPerLvl: 0.24,
+  childEnergy: 30,
+
+  mutBase: 0.34,
+  mutPerLvl: 0.13,
+  mutMax: 0.88,
+
+  atkBase: 7.5,             // damage/sec on contact
+  atkPerLvl: 5.5,
+
+  visBase: 250,
+  visPerLvl: 62,
+
+  metabPerLvl: 0.19,
+
+  eatRange: 20,
+  eatRate: 30,              // pellet-units/sec drained
+  pelletEnergy: 13,
+
+  forageRange: 260,         // how far an idle player cell will wander for a meal unprompted
+  forageHunger: 0.66,       // …and how empty it must be before it bothers
+  startMode: 'idle',        // per-cell standing mode: idle | forage | attack
+
+  foodTarget: 400,          // ambient pellet population the dish drifts toward
+  microbeTarget: 16,
+};
+
+const TRAITS = [
+  ['attack',      'Attack',        'mandibles'],
+  ['speed',       'Speed',         'flagella'],
+  ['metabolism',  'Metabolism',    'granules'],
+  ['replication', 'Replication',   'septa'],
+  ['mutation',    'Mutability',    'pili'],
+  ['vision',      'Vision',        'eyespot'],
+];
+const TRAIT_KEYS = TRAITS.map(t=>t[0]);
+
+const PALETTE = [
+  {id:'player', name:'Subject culture',  glow:'#8fe6c0', tint:'#5fbf98', hex:'#8fe6c0'},
+  {id:'amber',  name:'Isolate β — amber', glow:'#e8b878', tint:'#c08c48', hex:'#e8b878'},
+  {id:'rose',   name:'Isolate γ — rose',  glow:'#e493b8', tint:'#bd6a90', hex:'#e493b8'},
+  {id:'indigo', name:'Isolate δ — indigo',glow:'#96aae8', tint:'#6a7fc0', hex:'#96aae8'},
+];
+
+const DIFFICULTIES = {
+  dormant:  {label:'Dormant',  note:'sluggish, timid',       think:1.15, aggression:0.15, repl:0.88, perception:0.9,  metab:0.85, start:3, cadence:9.0},
+  active:   {label:'Active',   note:'balanced rival',        think:0.75, aggression:0.42, repl:0.82, perception:1.10, metab:1.00, start:3, cadence:6.0},
+  virulent: {label:'Virulent', note:'hunts, replicates hard',think:0.50, aggression:0.68, repl:0.74, perception:1.30, metab:1.15, start:4, cadence:3.6},
+  rampant:  {label:'Rampant',  note:'relentless, mutates fast',think:0.34,aggression:0.85, repl:0.66, perception:1.55, metab:1.32, start:5, cadence:2.2},
+};
+
+/* ── helpers ─────────────────────────────────────────────────────────── */
+const TAU = Math.PI*2;
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,t)=>a+(b-a)*t;
+const rnd=(a=1,b)=> b===undefined ? Math.random()*a : a+Math.random()*(b-a);
+const rndi=(a,b)=>Math.floor(rnd(a,b+1));
+const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
+const dist2=(ax,ay,bx,by)=>{const dx=ax-bx,dy=ay-by;return dx*dx+dy*dy;};
+function angLerp(a,b,t){let d=((b-a+Math.PI)%TAU+TAU)%TAU-Math.PI;return a+d*t;}
+function inDish(x,y,pad=0){return x*x+y*y <= (CFG.dishR-pad)*(CFG.dishR-pad);}
+function randInDish(pad=60){
+  const a=rnd(TAU), r=Math.sqrt(Math.random())*(CFG.dishR-pad);
+  return {x:Math.cos(a)*r, y:Math.sin(a)*r};
+}
+
+/* ── audio ───────────────────────────────────────────────────────────────
+   Every sound is synthesised at runtime — no samples, so the page stays a
+   single self-contained file that runs straight off the filesystem.
+   ──────────────────────────────────────────────────────────────────────── */
+const SFX = {
+  ctx:null, master:null, sfxBus:null, musBus:null, noiseBuf:null,
+  on:true, musicOn:true, last:Object.create(null),
+  mus:{playing:false, oscs:[], filt:null, lfo:null, timer:null, tick:0, chord:0},
+
+  init(){
+    if(this.ctx){ this.resume(); return; }
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC) return;                       // no audio support — stay silent
+    try{
+      this.ctx=new AC();
+      const comp=this.ctx.createDynamicsCompressor();
+      comp.threshold.value=-22; comp.ratio.value=12;
+      this.master=this.ctx.createGain();
+      this.master.gain.value=0.30;
+      this.master.connect(comp); comp.connect(this.ctx.destination);
+      // separate buses so the score can sit under the effects
+      this.sfxBus=this.ctx.createGain(); this.sfxBus.gain.value=1.0;
+      this.musBus=this.ctx.createGain(); this.musBus.gain.value=0.55;
+      this.sfxBus.connect(this.master); this.musBus.connect(this.master);
+      // one reusable buffer of white noise
+      const n=Math.floor(this.ctx.sampleRate*0.5);
+      this.noiseBuf=this.ctx.createBuffer(1,n,this.ctx.sampleRate);
+      const d=this.noiseBuf.getChannelData(0);
+      for(let i=0;i<n;i++) d[i]=Math.random()*2-1;
+    }catch(e){ this.ctx=null; }
+  },
+  resume(){ if(this.ctx && this.ctx.state==='suspended') this.ctx.resume(); },
+
+  /* rate limit per sound type — hundreds of cells must not machine-gun */
+  gate(name,gap){
+    if(!this.on||!this.ctx) return false;
+    const t=performance.now();
+    if(this.last[name] && t-this.last[name]<gap) return false;
+    this.last[name]=t; return true;
+  },
+  _env(node,gain,dur,attack){
+    const t=this.ctx.currentTime, g=this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.linearRampToValueAtTime(gain,t+attack);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    node.connect(g); g.connect(this.sfxBus||this.master);
+  },
+  tone(f0,f1,dur,gain,type){
+    if(!this.ctx||gain<=0.001) return;
+    const t=this.ctx.currentTime, o=this.ctx.createOscillator();
+    o.type=type||'sine';
+    o.frequency.setValueAtTime(f0,t);
+    if(f1&&f1!==f0) o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t+dur);
+    this._env(o,gain,dur,0.006);
+    o.start(t); o.stop(t+dur+0.03);
+  },
+  noise(dur,gain,f0,f1,q){
+    if(!this.ctx||gain<=0.001||!this.noiseBuf) return;
+    const t=this.ctx.currentTime, s=this.ctx.createBufferSource();
+    s.buffer=this.noiseBuf; s.loop=true;
+    const bp=this.ctx.createBiquadFilter();
+    bp.type='bandpass'; bp.Q.value=q||1;
+    bp.frequency.setValueAtTime(f0,t);
+    if(f1) bp.frequency.exponentialRampToValueAtTime(Math.max(40,f1),t+dur);
+    s.connect(bp);
+    this._env(bp,gain,dur,0.004);
+    s.start(t); s.stop(t+dur+0.03);
+  },
+
+  /* ── the voices ── */
+  eat(v){ if(!this.gate('eat',55)) return;
+    this.tone(rnd(200,285),rnd(115,165),0.07,0.085*v,'sine'); },
+  hit(v){ if(!this.gate('hit',70)) return;
+    this.noise(0.055,0.11*v,rnd(900,1700),420,1.3);
+    this.tone(rnd(68,96),48,0.09,0.055*v,'triangle'); },
+  divide(v){ if(!this.gate('divide',110)) return;
+    this.tone(185,315,0.26,0.055*v,'sine'); },
+  born(v){ if(!this.gate('born',90)) return;
+    this.noise(0.085,0.075*v,620,230,0.9);
+    this.tone(330,175,0.14,0.05*v,'sine'); },
+  die(v){ if(!this.gate('die',45)) return;
+    this.noise(0.34,0.14*v,950,95,0.7);
+    this.tone(125,50,0.30,0.085*v,'triangle'); },
+  mutate(v){ if(!this.gate('mutate',120)) return;
+    this.tone(523,784,0.34,0.05*v,'sine');
+    this.tone(784,1175,0.34,0.028*v,'sine'); },
+  tick(){ if(!this.gate('tick',35)) return; this.tone(1250,950,0.028,0.035,'square'); },
+  order(){ if(!this.gate('order',35)) return; this.tone(680,505,0.05,0.035,'sine'); },
+
+  /* ── UI ── */
+  ui(){ if(!this.gate('ui',30)) return; this.tone(880,660,0.035,0.045,'triangle'); },
+  uiPick(){ if(!this.gate('ui',30)) return; this.tone(1050,1400,0.05,0.045,'triangle'); },
+  mode(kind){ if(!this.gate('ui',30)) return;
+    const f = kind==='attack'?520 : kind==='hunt'?660 : kind==='forage'?790 : 400;
+    this.tone(f,f*1.5,0.07,0.05,'triangle'); },
+  pauseTone(down){ if(!this.gate('ui',30)) return;
+    this.tone(down?620:440, down?440:620, 0.11, 0.05,'sine'); },
+  fanfare(win){
+    if(!this.on||!this.ctx) return;
+    const seq = win ? [392,523,659,784] : [392,349,294,233];
+    const t0=this.ctx.currentTime;
+    for(let i=0;i<seq.length;i++) this.mNote(seq[i], win?0.85:1.2, 0.075, 'sine', t0+i*0.16);
+  },
+  startSting(){
+    if(!this.on||!this.ctx) return;
+    const t0=this.ctx.currentTime;
+    [261.6,392,523.3].forEach((f,i)=>this.mNote(f,0.9,0.06,'sine',t0+i*0.11));
+  },
+
+  /* ── generative score ──────────────────────────────────────────────────
+     A slow drone in A minor with a sparse pentatonic bell over it. Chords
+     shift every few bars; nothing loops exactly, so it never quite repeats. */
+  mNote(freq,dur,gain,type,when){
+    if(!this.ctx||!this.musBus) return;
+    const t=when||this.ctx.currentTime;
+    const o=this.ctx.createOscillator();
+    o.type=type||'sine'; o.frequency.setValueAtTime(freq,t);
+    const g=this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001,t);
+    g.gain.linearRampToValueAtTime(gain,t+0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
+    o.connect(g); g.connect(this.musBus);
+    o.start(t); o.stop(t+dur+0.05);
+  },
+  startMusic(){
+    if(!this.ctx||this.mus.playing||!this.musicOn) return;
+    const t=this.ctx.currentTime, M=this.mus;
+    M.playing=true; M.tick=0; M.chord=0;
+
+    const filt=this.ctx.createBiquadFilter();
+    filt.type='lowpass'; filt.frequency.value=380; filt.Q.value=0.8;
+    filt.connect(this.musBus); M.filt=filt;
+
+    // slow sweep keeps the drone breathing
+    const lfo=this.ctx.createOscillator(), lg=this.ctx.createGain();
+    lfo.frequency.value=0.043; lg.gain.value=190;
+    lfo.connect(lg); lg.connect(filt.frequency); lfo.start(t); M.lfo=lfo;
+
+    const root=this.CHORDS[0];
+    M.oscs=this.DRONE.map(d=>{
+      const o=this.ctx.createOscillator();
+      o.type=d.t||'sine';
+      o.frequency.setValueAtTime(root*d.m,t);
+      o.detune.value=d.d||0;
+      const g=this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001,t);
+      g.gain.linearRampToValueAtTime(d.g,t+3);   // fade in, no thump
+      o.connect(g); g.connect(filt);
+      o.start(t);
+      return {o:o,g:g,m:d.m};
+    });
+    M.timer=setInterval(()=>this.musicStep(),1400);
+  },
+  musicStep(){
+    const M=this.mus;
+    if(!M.playing||!this.ctx||!this.musicOn) return;
+    const t=this.ctx.currentTime;
+    M.tick++;
+    // move to the next chord every ~8 steps
+    if(M.tick%8===0){
+      M.chord=(M.chord+1)%this.CHORDS.length;
+      const root=this.CHORDS[M.chord];
+      for(const d of M.oscs) d.o.frequency.setTargetAtTime(root*d.m,t,1.6);
+    }
+    // a sparse bell, sometimes
+    if(Math.random()<0.6){
+      const root=this.CHORDS[M.chord];
+      const r=this.PENTA[Math.floor(Math.random()*this.PENTA.length)];
+      const f=root*8*r*(Math.random()<0.25?0.5:1);
+      const dur=rnd(2.2,4.0);
+      this.mNote(f,dur,0.045,'sine',t+0.02);
+      this.mNote(f*2.01,dur*0.55,0.012,'sine',t+0.02);   // faint inharmonic shimmer
+    }
+  },
+  stopMusic(){
+    const M=this.mus;
+    if(!M.playing) return;
+    M.playing=false;
+    if(M.timer){ clearInterval(M.timer); M.timer=null; }
+    if(!this.ctx){ M.oscs=[]; return; }
+    const t=this.ctx.currentTime;
+    for(const d of M.oscs){
+      try{ d.g.gain.cancelScheduledValues(t);
+           d.g.gain.setValueAtTime(d.g.gain.value,t);
+           d.g.gain.exponentialRampToValueAtTime(0.0001,t+0.8);
+           d.o.stop(t+0.9); }catch(e){}
+    }
+    try{ M.lfo.stop(t+0.9); }catch(e){}
+    M.oscs=[]; M.filt=null; M.lfo=null;
+  },
+};
+SFX.CHORDS=[55, 49, 43.65, 65.41];              // A1  G1  F1  C2
+SFX.PENTA=[1, 1.2, 1.3333, 1.5, 1.8];           // minor pentatonic ratios
+SFX.DRONE=[{m:1,g:0.075},{m:1.5,g:0.042,d:5},{m:2,g:0.028,d:-6},{m:3,g:0.014,t:'triangle'}];
+/* how loud an event at (x,y) should be: your own cells always audible,
+   anything else only when it's inside your light */
+function audible(x,y,ent){
+  if(ent && ent.colony && ent.colony.isPlayer) return 1;
+  return visibility(x,y);
+}
+
+/* ── spatial hash ────────────────────────────────────────────────────── */
+class Grid{
+  constructor(cell){this.cell=cell;this.m=new Map();}
+  clear(){this.m.clear();}
+  _k(cx,cy){return (cx+4096)*8192+(cy+4096);}
+  insert(o){
+    const cx=Math.floor(o.x/this.cell), cy=Math.floor(o.y/this.cell), k=this._k(cx,cy);
+    let a=this.m.get(k); if(!a){a=[];this.m.set(k,a);} a.push(o);
+  }
+  query(x,y,r,out){
+    out.length=0;
+    const c=this.cell, x0=Math.floor((x-r)/c), x1=Math.floor((x+r)/c),
+          y0=Math.floor((y-r)/c), y1=Math.floor((y+r)/c);
+    for(let cx=x0;cx<=x1;cx++) for(let cy=y0;cy<=y1;cy++){
+      const a=this.m.get(this._k(cx,cy)); if(a) for(let i=0;i<a.length;i++) out.push(a[i]);
+    }
+    return out;
+  }
+}
+
+/* ── entities ────────────────────────────────────────────────────────── */
+let nextId=1;
+
+class Bacterium{
+  constructor(colony,x,y,traits,energy){
+    this.id=nextId++;
+    this.colony=colony;
+    this.x=x; this.y=y;
+    this.vx=0; this.vy=0;
+    this.angle=rnd(TAU);
+    this.energy=energy!==undefined?energy:CFG.startEnergy;
+    this.traits={}; for(const k of TRAIT_KEYS) this.traits[k]=traits?(traits[k]|0):0;
+    this.moveTarget=null;
+    this.chase=null;
+    this.steer=null;            // {x,y} unit vector from WASD
+    this.selected=false;
+    this.alive=true;
+    this.replicating=false;
+    this.replT=0;
+    this.thinkT=rnd(0.6);
+    this.forageT=rnd(0.5);
+    this.foraging=false;     // transient: currently acting on the standing mode
+    this.autoChase=false;    // chase was self-chosen, so it's leashed to vision
+    this.mode=CFG.startMode; // standing mode, per cell: idle | forage | attack
+    this.phase=rnd(TAU);
+    this.wobble=rnd(TAU);
+    this.age=0;
+    this.hitFlash=0;
+    this.eatFlash=0;
+    this.mutFlash=0;
+    this.mutatedTrait=null;
+    this.generation=traits? (traits.__gen||0)+1 : 0;
+  }
+  get maxEnergy(){return CFG.energyMax + this.traits.metabolism*6;}
+  get speed(){return CFG.baseSpeed*(1+CFG.speedPerLvl*this.traits.speed);}
+  get vision(){return CFG.visBase + CFG.visPerLvl*this.traits.vision;}
+  get attack(){return CFG.atkBase + CFG.atkPerLvl*this.traits.attack;}
+  get metabMult(){return 1/(1+CFG.metabPerLvl*this.traits.metabolism);}
+  get replDuration(){return CFG.replTime/(1+CFG.replPerLvl*this.traits.replication);}
+  get mutChance(){return Math.min(CFG.mutMax, CFG.mutBase + CFG.mutPerLvl*this.traits.mutation);}
+  get len(){return 22 + 6*(this.energy/this.maxEnergy) + this.traits.attack*1.1 + this.traits.metabolism*0.8;}
+  get wid(){return 9.5 + 2.5*(this.energy/this.maxEnergy) + this.traits.metabolism*0.7;}
+  get traitTotal(){let s=0;for(const k of TRAIT_KEYS)s+=this.traits[k];return s;}
+  stop(){this.moveTarget=null;this.chase=null;this.steer=null;this.foraging=false;this.autoChase=false;}
+}
+
+class Pellet{
+  constructor(x,y,amount,kind){
+    this.x=x;this.y=y;this.amount=amount;this.max=amount;this.kind=kind||'organic';
+    const a=rnd(TAU), s=kind==='burst'?rnd(28,86):rnd(0,7);
+    this.vx=Math.cos(a)*s; this.vy=Math.sin(a)*s;
+    this.spin=rnd(TAU); this.wob=rnd(TAU);
+  }
+  get r(){return 2.4 + 3.4*(this.amount/CFG.pelletEnergy);}
+}
+
+class Microbe{ // neutral grazing protist — a walking larder
+  constructor(x,y){
+    this.x=x;this.y=y;this.hp=46;this.maxHp=46;
+    this.angle=rnd(TAU);this.vx=0;this.vy=0;
+    this.phase=rnd(TAU);this.turnT=rnd(2);this.flee=0;this.hitFlash=0;
+    this.r=rnd(13,19);
+  }
+}
+
+class Colony{
+  constructor(spec,isPlayer,difficulty){
+    this.id=spec.id; this.name=spec.name; this.color=spec;
+    this.isPlayer=isPlayer;
+    this.ai=isPlayer?null:DIFFICULTIES[difficulty];
+    this.units=[];
+    this.peak=0;
+    this.eliminated=false;
+    this.replTimer=0;        // colony-wide division cadence (AI only)
+  }
+  get pop(){return this.units.length;}
+}
+
+/* ── game state ──────────────────────────────────────────────────────── */
+const G = {
+  mode:'menu',              // menu | play | pause | win | lose
+  t:0,
+  colonies:[],
+  player:null,
+  pellets:[],
+  microbes:[],
+  particles:[],
+  bGrid:new Grid(90),
+  pGrid:new Grid(90),
+  vGrid:new Grid(220),      // player vision sources, for fog lookups
+  foodTimer:0,
+  selection:[],
+  cam:{x:0,y:0,zoom:0.62,tx:0,ty:0,tz:0.62},
+  toastT:0,
+};
+
+/* ── canvas / camera ─────────────────────────────────────────────────── */
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d',{alpha:false});
+let W=0,H=0,DPR=1;
+function resize(){
+  DPR=Math.min(window.devicePixelRatio||1,2);
+  W=window.innerWidth; H=window.innerHeight;
+  canvas.width=Math.floor(W*DPR); canvas.height=Math.floor(H*DPR);
+  canvas.style.width=W+'px'; canvas.style.height=H+'px';
+  fogC.width=Math.floor(W*0.5); fogC.height=Math.floor(H*0.5);
+}
+window.addEventListener('resize',resize);
+
+const w2sx=x=>(x-G.cam.x)*G.cam.zoom+W/2;
+const w2sy=y=>(y-G.cam.y)*G.cam.zoom+H/2;
+const s2wx=x=>(x-W/2)/G.cam.zoom+G.cam.x;
+const s2wy=y=>(y-H/2)/G.cam.zoom+G.cam.y;
+
+/* ── offscreen: agar texture ─────────────────────────────────────────── */
+const agar=document.createElement('canvas'); agar.width=agar.height=512;
+(function bakeAgar(){
+  const a=agar.getContext('2d');
+  a.clearRect(0,0,512,512);                    // transparent — the dish gradient shows through
+  for(let i=0;i<2600;i++){
+    const x=rnd(512),y=rnd(512),r=rnd(0.4,2.6);
+    const dark=Math.random()<0.45;
+    a.fillStyle=dark
+      ? `rgba(10,14,12,${rnd(0.05,0.16)})`
+      : `rgba(${200+rnd(45)|0},${215+rnd(35)|0},${195+rnd(40)|0},${rnd(0.03,0.11)})`;
+    a.beginPath();a.arc(x,y,r,0,TAU);a.fill();
+  }
+  for(let i=0;i<160;i++){ // agar striations / debris smears
+    const x=rnd(512),y=rnd(512),r=rnd(8,46);
+    const g=a.createRadialGradient(x,y,0,x,y,r);
+    g.addColorStop(0,`rgba(200,210,190,${rnd(0.015,0.045)})`);
+    g.addColorStop(1,'rgba(200,210,190,0)');
+    a.fillStyle=g;a.beginPath();a.arc(x,y,r,0,TAU);a.fill();
+  }
+})();
+let agarPattern=null;
+
+/* ── offscreen: fog of war ───────────────────────────────────────────── */
+const fogC=document.createElement('canvas'); const fogX=fogC.getContext('2d');
+const EXP=560;                                  // explored-memory resolution
+const expC=document.createElement('canvas'); expC.width=expC.height=EXP;
+const expX=expC.getContext('2d');
+function resetExplored(){ expX.clearRect(0,0,EXP,EXP); }
+const w2ex=x=>(x+CFG.dishR)/(2*CFG.dishR)*EXP;
+
+/* ══════════════════════════════════════════════════════════════════════
+   SETUP
+   ══════════════════════════════════════════════════════════════════════ */
+function newGame(opponents,difficulty){
+  G.colonies.length=0; G.pellets.length=0; G.microbes.length=0;
+  G.particles.length=0; G.selection.length=0;
+  G.t=0; G.foodTimer=0; nextId=1;
+  syncModeLabel();
+  resetExplored();
+
+  const total=opponents+1;
+  for(let i=0;i<total;i++){
+    const isP=i===0;
+    const col=new Colony(PALETTE[i],isP,difficulty);
+    if(isP) {col.name='Subject culture'; G.player=col;}
+    G.colonies.push(col);
+    // spread starting clusters evenly around the dish
+    const a=(i/total)*TAU + rnd(-0.18,0.18);
+    const r=CFG.dishR*0.62;
+    const cx=Math.cos(a)*r, cy=Math.sin(a)*r;
+    const n=isP?4:DIFFICULTIES[difficulty].start;
+    for(let k=0;k<n;k++){
+      const b=new Bacterium(col, cx+rnd(-46,46), cy+rnd(-46,46));
+      b.angle=Math.atan2(-cy,-cx)+rnd(-0.5,0.5);
+      col.units.push(b);
+    }
+    col.peak=col.pop;
+  }
+  // seed the dish with food and grazers
+  for(let i=0;i<CFG.foodTarget;i++){const p=randInDish(90);G.pellets.push(new Pellet(p.x,p.y,rnd(3,CFG.pelletEnergy)));}
+  for(let i=0;i<CFG.microbeTarget;i++){const p=randInDish(160);G.microbes.push(new Microbe(p.x,p.y));}
+
+  const c=centroid(G.player.units);
+  G.cam.x=G.cam.tx=c.x; G.cam.y=G.cam.ty=c.y;
+  G.cam.zoom=G.cam.tz=0.62;
+  G.mode='play';
+  toast('Culture inoculated');
+}
+function centroid(list){
+  if(!list.length) return {x:0,y:0};
+  let x=0,y=0; for(const b of list){x+=b.x;y+=b.y;} return {x:x/list.length,y:y/list.length};
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   SIMULATION
+   ══════════════════════════════════════════════════════════════════════ */
+const scratch=[];
+
+function update(dt){
+  G.t+=dt;
+
+  // ── rebuild spatial hashes
+  G.bGrid.clear(); G.pGrid.clear();
+  for(const c of G.colonies) for(const b of c.units) G.bGrid.insert(b);
+  for(const p of G.pellets) G.pGrid.insert(p);
+
+  // ── ambient food economy
+  G.foodTimer-=dt;
+  if(G.foodTimer<=0){
+    G.foodTimer=rnd(0.5,1.4);
+    if(G.pellets.length<CFG.foodTarget && G.pellets.length<CFG.maxPellets){
+      const c=randInDish(110), n=rndi(3,8);
+      for(let i=0;i<n;i++) G.pellets.push(new Pellet(c.x+rnd(-55,55),c.y+rnd(-55,55),rnd(3.5,CFG.pelletEnergy)));
+    }
+    if(G.microbes.length<CFG.microbeTarget && Math.random()<0.35){
+      const c=randInDish(200); G.microbes.push(new Microbe(c.x,c.y));
+    }
+  }
+
+  // ── pellets drift
+  for(let i=G.pellets.length-1;i>=0;i--){
+    const p=G.pellets[i];
+    p.x+=p.vx*dt; p.y+=p.vy*dt;
+    p.vx*=Math.pow(0.06,dt); p.vy*=Math.pow(0.06,dt);
+    p.wob+=dt*rnd(0.6,1.4);
+    // brownian jitter
+    p.x+=Math.cos(p.wob*3.1+p.spin)*5*dt; p.y+=Math.sin(p.wob*2.7)*5*dt;
+    if(!inDish(p.x,p.y,6)){ const a=Math.atan2(p.y,p.x); const r=CFG.dishR-6;
+      p.x=Math.cos(a)*r; p.y=Math.sin(a)*r; p.vx*=-0.3;p.vy*=-0.3; }
+    if(p.amount<=0.05) G.pellets.splice(i,1);
+  }
+
+  // ── microbes
+  for(let i=G.microbes.length-1;i>=0;i--){
+    const m=G.microbes[i];
+    m.phase+=dt*3.2; m.turnT-=dt; m.flee=Math.max(0,m.flee-dt); m.hitFlash=Math.max(0,m.hitFlash-dt*3);
+    if(m.turnT<=0){ m.turnT=rnd(1.4,3.6); m.angle+=rnd(-1.2,1.2); }
+    if(!inDish(m.x,m.y,90)) m.angle=angLerp(m.angle,Math.atan2(-m.y,-m.x),0.2);
+    const sp=(m.flee>0?42:15)*(1+0.25*Math.sin(m.phase));
+    m.x+=Math.cos(m.angle)*sp*dt; m.y+=Math.sin(m.angle)*sp*dt;
+    if(m.hp<=0){ burst(m.x,m.y, 8+rndi(2,5), 'burst'); G.microbes.splice(i,1); }
+  }
+
+  // ── colonies
+  for(const c of G.colonies){
+    if(c.replTimer>0) c.replTimer-=dt;
+    for(let i=c.units.length-1;i>=0;i--){
+      const b=c.units[i];
+      updateBacterium(b,dt);
+      if(!b.alive){
+        c.units.splice(i,1);
+        const k=G.selection.indexOf(b); if(k>=0) G.selection.splice(k,1);
+        die(b);
+      }
+    }
+    c.peak=Math.max(c.peak,c.pop);
+    if(c.pop===0 && !c.eliminated){
+      c.eliminated=true;
+      if(!c.isPlayer) toast(c.name+' extinguished');
+    }
+  }
+
+  // ── free particles (death debris sparks)
+  for(let i=G.particles.length-1;i>=0;i--){
+    const q=G.particles[i];
+    q.life-=dt; q.x+=q.vx*dt; q.y+=q.vy*dt;
+    q.vx*=Math.pow(0.25,dt); q.vy*=Math.pow(0.25,dt);
+    if(q.life<=0) G.particles.splice(i,1);
+  }
+
+  // ── camera easing
+  const cam=G.cam;
+  cam.x=lerp(cam.x,cam.tx,1-Math.pow(0.0008,dt));
+  cam.y=lerp(cam.y,cam.ty,1-Math.pow(0.0008,dt));
+  cam.zoom=lerp(cam.zoom,cam.tz,1-Math.pow(0.0005,dt));
+
+  // ── explored memory
+  for(const b of G.player.units){
+    const ex=w2ex(b.x), ey=w2ex(b.y), er=b.vision/(2*CFG.dishR)*EXP;
+    const g=expX.createRadialGradient(ex,ey,0,ex,ey,er);
+    g.addColorStop(0,'rgba(255,255,255,0.5)');
+    g.addColorStop(0.65,'rgba(255,255,255,0.28)');
+    g.addColorStop(1,'rgba(255,255,255,0)');
+    expX.fillStyle=g; expX.beginPath(); expX.arc(ex,ey,er,0,TAU); expX.fill();
+  }
+
+  // ── win / loss
+  if(G.player.pop===0) endGame(false);
+  else if(G.colonies.every(c=>c.isPlayer||c.pop===0)) endGame(true);
+}
+
+function updateBacterium(b,dt){
+  b.age+=dt; b.phase+=dt*(2.5+b.traits.speed*0.5);
+  b.wobble+=dt*1.7;
+  b.hitFlash=Math.max(0,b.hitFlash-dt*2.6);
+  b.eatFlash=Math.max(0,b.eatFlash-dt*3.2);
+  if(b.mutFlash>0) b.mutFlash-=dt;
+
+  /* ── replication ── */
+  if(b.replicating){
+    b.replT+=dt;
+    if(b.replT>=b.replDuration){
+      b.replicating=false; b.replT=0;
+      spawnOffspring(b);
+    }
+    // drain paused while dividing; cells hold position
+    b.vx*=Math.pow(0.02,dt); b.vy*=Math.pow(0.02,dt);
+    b.x+=b.vx*dt; b.y+=b.vy*dt;
+    feed(b,dt);
+    fight(b,dt);
+    return;
+  }
+
+  /* ── AI decision ── */
+  if(!b.colony.isPlayer){
+    b.thinkT-=dt;
+    if(b.thinkT<=0){ b.thinkT=b.colony.ai.think*rnd(0.75,1.3); aiThink(b); }
+  } else {
+    /* Cells set to forage feed themselves when idle and hungry. Cells left idle
+       hold position. Either way an explicit order outranks the autopilot. */
+    b.forageT-=dt;
+    if(b.forageT<=0){
+      b.forageT=rnd(0.4,0.8);
+      // a quarry the cell chose itself is dropped once it slips out of sight
+      if(b.autoChase && b.chase){
+        if(b.mode==='idle' || dist2(b.x,b.y,b.chase.x,b.chase.y) > b.vision*b.vision){
+          b.chase=null; b.moveTarget=null; b.foraging=false; b.autoChase=false;
+        }
+      }
+
+      // hunt: a rival coming into view outranks whatever meal it was after
+      if(b.mode==='hunt' && !b.steer && (!b.chase || b.autoChase)){
+        const foe=nearestEnemy(b,b.vision);
+        if(foe && b.chase!==foe){
+          b.chase=foe; b.moveTarget={x:foe.x,y:foe.y};
+          b.foraging=true; b.autoChase=true;
+        }
+      }
+
+      if(b.mode!=='idle' && !b.steer && !b.chase && (!b.moveTarget || b.foraging)){
+        let t=null;
+        if(b.mode==='attack') t=nearestEnemy(b,b.vision);   // rival cells only
+        // forage and hunt both eat: organic matter and amoebae alike
+        else if(b.energy < b.maxEnergy*CFG.forageHunger) t=nearestFood(b.x,b.y,CFG.forageRange);
+        if(t){
+          b.moveTarget={x:t.x,y:t.y}; b.foraging=true;
+          if(t.amount===undefined){ b.chase=t; b.autoChase=true; }  // living prey moves
+        }
+        else if(b.foraging){ b.moveTarget=null; b.foraging=false; }
+      } else if(b.mode==='idle' && b.foraging){ b.foraging=false; b.moveTarget=null; }
+    }
+  }
+
+  /* ── steering ── */
+  let ax=0, ay=0, moving=false;
+  const sp=b.speed;
+
+  if(b.chase && (!b.chase.alive && b.chase.amount===undefined && b.chase.hp===undefined)) b.chase=null;
+  if(b.chase){
+    if(b.chase.amount!==undefined && b.chase.amount<=0.05) b.chase=null;
+    else if(b.chase.hp!==undefined && b.chase.hp<=0) b.chase=null;
+    else if(b.chase.alive===false) b.chase=null;
+    else { b.moveTarget={x:b.chase.x,y:b.chase.y}; }
+  }
+
+  if(b.steer){
+    ax=b.steer.x; ay=b.steer.y; moving=true;
+  } else if(b.moveTarget){
+    const dx=b.moveTarget.x-b.x, dy=b.moveTarget.y-b.y;
+    const d=Math.hypot(dx,dy);
+    if(d<14){ b.moveTarget=null; if(!b.chase) b.stop(); }
+    else { ax=dx/d; ay=dy/d; moving=true; }
+  }
+
+  // separation from crowding neighbours
+  const near=G.bGrid.query(b.x,b.y,30,scratch);
+  let sx=0,sy=0,cnt=0;
+  for(let i=0;i<near.length;i++){
+    const o=near[i]; if(o===b) continue;
+    const d2=dist2(b.x,b.y,o.x,o.y);
+    if(d2<28*28 && d2>0.01){
+      const d=Math.sqrt(d2);
+      sx+=(b.x-o.x)/d; sy+=(b.y-o.y)/d; cnt++;
+    }
+  }
+  if(cnt){ ax+=sx/cnt*0.85; ay+=sy/cnt*0.85; }
+
+  // dish wall
+  const rr=Math.hypot(b.x,b.y);
+  if(rr>CFG.dishR-46){
+    const push=(rr-(CFG.dishR-46))/46;
+    ax-=b.x/rr*push*2.4; ay-=b.y/rr*push*2.4;
+  }
+
+  // brownian tumble — cells never sit perfectly still under a scope
+  ax+=Math.cos(b.wobble*1.9+b.id)*0.16;
+  ay+=Math.sin(b.wobble*1.6+b.id*0.7)*0.16;
+
+  const am=Math.hypot(ax,ay);
+  if(am>0.001){
+    const tgt=sp*(moving?1:0.16);
+    b.vx=lerp(b.vx,ax/am*tgt,1-Math.pow(0.001,dt));
+    b.vy=lerp(b.vy,ay/am*tgt,1-Math.pow(0.001,dt));
+  } else {
+    b.vx*=Math.pow(0.05,dt); b.vy*=Math.pow(0.05,dt);
+  }
+  b.x+=b.vx*dt; b.y+=b.vy*dt;
+
+  const vm=Math.hypot(b.vx,b.vy);
+  if(vm>2) b.angle=angLerp(b.angle,Math.atan2(b.vy,b.vx),1-Math.pow(0.0006,dt));
+
+  // hard containment
+  const r2=Math.hypot(b.x,b.y);
+  if(r2>CFG.dishR-14){ const a=Math.atan2(b.y,b.x); b.x=Math.cos(a)*(CFG.dishR-14); b.y=Math.sin(a)*(CFG.dishR-14); }
+
+  /* ── metabolism ── */
+  const moveFrac=Math.min(1,vm/Math.max(1,sp));
+  b.energy -= (CFG.drainIdle + CFG.drainMove*moveFrac*moveFrac) * b.metabMult * dt;
+
+  feed(b,dt);
+  fight(b,dt);
+
+  if(b.energy<=0){ b.energy=0; b.alive=false; }
+  if(b.energy>b.maxEnergy) b.energy=b.maxEnergy;
+}
+
+function feed(b,dt){
+  const list=G.pGrid.query(b.x,b.y,CFG.eatRange+8,scratch);
+  const reach=CFG.eatRange+b.len*0.35;
+  for(let i=0;i<list.length;i++){
+    const p=list[i];
+    if(p.amount<=0) continue;
+    if(dist2(b.x,b.y,p.x,p.y) < reach*reach){
+      const take=Math.min(p.amount, CFG.eatRate*dt);
+      p.amount-=take;
+      b.energy=Math.min(b.maxEnergy,b.energy+take);
+      b.eatFlash=1;
+      // a morsel finished is a discrete event — good place for a sound
+      if(p.amount<=0 && b.colony.isPlayer) SFX.eat(1);
+      // pull the morsel in slightly — reads as feeding, not teleporting
+      p.x=lerp(p.x,b.x,dt*3); p.y=lerp(p.y,b.y,dt*3);
+      break;                       // one morsel at a time: eating is gradual
+    }
+  }
+  // graze on protists
+  for(const m of G.microbes){
+    if(dist2(b.x,b.y,m.x,m.y) < (reach+m.r)*(reach+m.r)){
+      m.hp-=b.attack*0.8*dt; m.flee=1.4; m.hitFlash=1;
+      m.angle=Math.atan2(m.y-b.y,m.x-b.x);
+      b.energy=Math.min(b.maxEnergy,b.energy+3.5*dt);
+      b.eatFlash=1;
+      break;
+    }
+  }
+}
+
+function fight(b,dt){
+  // A dividing cell has its mandibles committed to the septum: it can still be
+  // torn apart, but it deals no damage until the division finishes.
+  if(b.replicating) return;
+  const list=G.bGrid.query(b.x,b.y,34,scratch);
+  const reach=16+b.len*0.42;
+  for(let i=0;i<list.length;i++){
+    const o=list[i];
+    if(o.colony===b.colony || !o.alive) continue;
+    const rr=reach+o.len*0.34;
+    if(dist2(b.x,b.y,o.x,o.y) < rr*rr){
+      o.energy-=b.attack*dt;
+      o.hitFlash=1;
+      if(SFX.on && SFX.ctx){
+        const v=(b.colony.isPlayer||o.colony.isPlayer)?1:visibility(b.x,b.y);
+        if(v>0.05) SFX.hit(v);
+      }
+      if(o.energy<=0){ o.energy=0; o.alive=false; }
+      break;
+    }
+  }
+}
+
+/* returns 'ok' | 'busy' | 'energy' so callers can explain themselves */
+function startReplication(b){
+  if(b.replicating) return 'busy';
+  if(b.energy<CFG.replMin) return 'energy';
+  b.energy-=CFG.replCost;
+  b.replicating=true; b.replT=0;
+  b.stop();
+  const av=audible(b.x,b.y,b);
+  if(av>0.05) SFX.divide(av);
+  return 'ok';
+}
+
+function spawnOffspring(parent){
+  const a=parent.angle+Math.PI+rnd(-0.7,0.7);
+  const d=parent.len*0.9+8;
+  const child=new Bacterium(parent.colony, parent.x+Math.cos(a)*d, parent.y+Math.sin(a)*d,
+                            parent.traits, CFG.childEnergy);
+  child.generation=parent.generation+1;
+  child.mode=parent.mode;             // a lineage keeps its standing mode
+  child.angle=a;
+  child.vx=Math.cos(a)*30; child.vy=Math.sin(a)*30;
+
+  let chance=parent.mutChance;
+  if(!parent.colony.isPlayer) chance*=parent.colony.ai.metab;   // difficulty nudge
+  if(Math.random()<chance){
+    const k=pick(TRAIT_KEYS);
+    child.traits[k]=parent.traits[k]+1;
+    child.mutatedTrait=k; child.mutFlash=1.6;
+    if(parent.colony.isPlayer){
+      const label=TRAITS.find(t=>t[0]===k)[1];
+      toast('Mutation — +'+child.traits[k]+' '+label);
+      for(let i=0;i<14;i++) G.particles.push({
+        x:child.x,y:child.y,vx:rnd(-70,70),vy:rnd(-70,70),life:rnd(0.4,0.9),
+        col:parent.colony.color.glow, r:rnd(0.8,2.2)});
+    }
+  }
+  // keep newborns inside the dish
+  if(!inDish(child.x,child.y,20)){
+    const ang=Math.atan2(child.y,child.x);
+    child.x=Math.cos(ang)*(CFG.dishR-20); child.y=Math.sin(ang)*(CFG.dishR-20);
+  }
+  const av=audible(child.x,child.y,child);
+  if(av>0.05){ SFX.born(av); if(child.mutFlash>0) SFX.mutate(av); }
+  parent.colony.units.push(child);
+  // a selected parent hands its selection to the offspring
+  if(parent.selected && parent.colony.isPlayer){
+    child.selected=true; G.selection.push(child); updateSelPanel();
+  }
+}
+
+function die(b){
+  const av=audible(b.x,b.y,b);
+  if(av>0.05) SFX.die(av);
+  // burst apart into consumable fragments
+  const n=6+Math.round(b.traitTotal*0.8)+rndi(0,3);
+  burst(b.x,b.y,n,'corpse');
+  for(let i=0;i<12;i++) G.particles.push({
+    x:b.x,y:b.y,vx:rnd(-110,110),vy:rnd(-110,110),life:rnd(0.25,0.7),
+    col:b.colony.color.glow,r:rnd(0.7,1.9)});
+}
+
+function burst(x,y,n,kind){
+  if(G.pellets.length>CFG.maxPellets) n=Math.min(n,4);
+  for(let i=0;i<n;i++){
+    const p=new Pellet(x+rnd(-6,6),y+rnd(-6,6),rnd(4,CFG.pelletEnergy),'burst');
+    p.kind=kind==='corpse'?'corpse':'burst';
+    G.pellets.push(p);
+  }
+}
+
+/* ── AI ──────────────────────────────────────────────────────────────── */
+/* nearest edible thing — a drifting morsel or a grazing amoeba */
+function nearestFood(x,y,r){
+  let best=nearestPellet(x,y,r);
+  let bd=best?dist2(x,y,best.x,best.y):r*r;
+  for(const m of G.microbes){
+    const d=dist2(x,y,m.x,m.y);
+    if(d<bd){ bd=d; best=m; }
+  }
+  return best;
+}
+function nearestPellet(x,y,r){
+  const list=G.pGrid.query(x,y,r,scratch);
+  let best=null,bd=r*r;
+  for(let i=0;i<list.length;i++){
+    const p=list[i]; if(p.amount<=0.2) continue;
+    const d=dist2(x,y,p.x,p.y); if(d<bd){bd=d;best=p;}
+  }
+  return best;
+}
+const enemyScratch=[];
+function nearestEnemy(b,r){
+  // grid lookup, so this stays local rather than sweeping every rival in the dish
+  const list=G.bGrid.query(b.x,b.y,r,enemyScratch);
+  let best=null,bd=r*r;
+  for(let i=0;i<list.length;i++){
+    const o=list[i];
+    if(o.colony===b.colony || !o.alive) continue;
+    const d=dist2(b.x,b.y,o.x,o.y);
+    if(d<bd){bd=d;best=o;}
+  }
+  return best;
+}
+function nearestMicrobe(b,r){
+  let best=null,bd=r*r;
+  for(const m of G.microbes){const d=dist2(b.x,b.y,m.x,m.y); if(d<bd){bd=d;best=m;}}
+  return best;
+}
+
+function aiThink(b){
+  const c=b.colony, ai=c.ai;
+  if(b.replicating) return;
+  const perc=b.vision*ai.perception;
+  const eFrac=b.energy/b.maxEnergy;
+
+  // divide when fat and there's room, but no faster than the colony's cadence
+  if(eFrac>ai.repl && c.replTimer<=0){
+    if(startReplication(b)==='ok'){ c.replTimer=ai.cadence*rnd(0.8,1.25); return; }
+  }
+
+  const hungry=eFrac<0.62;
+  const food=nearestPellet(b.x,b.y,perc);
+  const grazer=nearestMicrobe(b,perc*0.8);
+  const enemy=nearestEnemy(b,perc*1.15);
+
+  let tgt=null;
+  if(hungry){
+    tgt=food||grazer;
+    // a starving cell will attack a weaker rival for the corpse
+    if(!tgt&&enemy) tgt=enemy;
+  } else {
+    const wantFight = enemy && Math.random()<ai.aggression &&
+                      (b.attack>=enemy.attack*0.75 || eFrac>0.8);
+    if(wantFight) tgt=enemy;
+    else tgt=grazer||food;
+  }
+
+  if(tgt){ b.chase=tgt; b.moveTarget={x:tgt.x,y:tgt.y}; return; }
+
+  // nothing in reach and nearly spent — go dormant rather than swim itself to death
+  if(eFrac<0.20){ b.stop(); return; }
+
+  // nothing seen — wander, weighted toward the dish interior
+  if(!b.moveTarget || dist2(b.x,b.y,b.moveTarget.x,b.moveTarget.y)<60*60){
+    const a=rnd(TAU), r=rnd(160,420);
+    let nx=b.x+Math.cos(a)*r, ny=b.y+Math.sin(a)*r;
+    if(!inDish(nx,ny,120)){ nx*=0.45; ny*=0.45; }
+    b.chase=null; b.moveTarget={x:nx,y:ny};
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   VISIBILITY
+   ══════════════════════════════════════════════════════════════════════ */
+const view={x0:0,y0:0,x1:0,y1:0};
+function updateView(){
+  const m=60/G.cam.zoom;
+  view.x0=s2wx(0)-m; view.y0=s2wy(0)-m;
+  view.x1=s2wx(W)+m; view.y1=s2wy(H)+m;
+}
+const onScreen=(x,y)=>x>=view.x0&&x<=view.x1&&y>=view.y0&&y<=view.y1;
+
+/* Vision sources go in their own grid so fog lookups stay cheap no matter how
+   large the colony grows — otherwise every drawn speck would test every cell. */
+let maxVision=0;
+const visScratch=[];
+function rebuildVisionGrid(){
+  G.vGrid.clear(); maxVision=0;
+  if(!G.player) return;
+  const u=G.player.units;
+  for(let i=0;i<u.length;i++){
+    G.vGrid.insert(u[i]);
+    if(u[i].vision>maxVision) maxVision=u[i].vision;
+  }
+}
+
+function visibility(x,y){          // 0 hidden … 1 fully lit
+  if(maxVision<=0) return 0;
+  const list=G.vGrid.query(x,y,maxVision,visScratch);
+  let best=0;
+  for(let i=0;i<list.length;i++){
+    const b=list[i];
+    const r=b.vision;
+    const d2=dist2(x,y,b.x,b.y);
+    if(d2<r*r){
+      const v=1-Math.sqrt(d2)/r;
+      const f=clamp(v*2.1,0,1);
+      if(f>best){best=f; if(best>=1) return 1;}
+    }
+  }
+  return best;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   RENDER
+   ══════════════════════════════════════════════════════════════════════ */
+function render(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle='#050706'; ctx.fillRect(0,0,W,H);
+  updateView();
+  rebuildVisionGrid();
+
+  ctx.save();
+  ctx.translate(W/2,H/2); ctx.scale(G.cam.zoom,G.cam.zoom); ctx.translate(-G.cam.x,-G.cam.y);
+
+  drawDish();
+
+  const heavy = totalPop()<70;
+
+  for(const p of G.pellets) drawPellet(p);
+  for(const m of G.microbes) drawMicrobe(m);
+  for(const c of G.colonies) for(const b of c.units) drawBacterium(b,heavy);
+  for(const q of G.particles) drawParticle(q);
+
+  ctx.restore();
+
+  drawFog();
+  drawOptics();
+  drawSelectionBox();
+}
+
+function totalPop(){let n=0;for(const c of G.colonies)n+=c.pop;return n;}
+
+function drawDish(){
+  const R=CFG.dishR;
+  // agar bed
+  if(!agarPattern) agarPattern=ctx.createPattern(agar,'repeat');
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0,0,R,0,TAU); ctx.clip();
+
+  const g=ctx.createRadialGradient(-R*0.25,-R*0.3,R*0.05,0,0,R*1.25);
+  g.addColorStop(0,'#2b342d');
+  g.addColorStop(0.55,'#212a24');
+  g.addColorStop(1,'#18201b');
+  ctx.fillStyle=g; ctx.fillRect(-R,-R,R*2,R*2);
+
+  ctx.globalAlpha=1;
+  ctx.fillStyle=agarPattern; ctx.fillRect(-R,-R,R*2,R*2);
+
+  // condenser hot-spot: the illuminated cone of the scope
+  const hs=ctx.createRadialGradient(-R*0.18,-R*0.22,0,-R*0.18,-R*0.22,R*1.05);
+  hs.addColorStop(0,'rgba(200,225,205,0.10)');
+  hs.addColorStop(1,'rgba(200,225,205,0)');
+  ctx.fillStyle=hs; ctx.fillRect(-R,-R,R*2,R*2);
+  ctx.restore();
+
+  // dish wall — thick refractive meniscus
+  ctx.save();
+  ctx.beginPath(); ctx.arc(0,0,R,0,TAU);
+  ctx.lineWidth=26; ctx.strokeStyle='rgba(140,170,150,0.055)'; ctx.stroke();
+  ctx.lineWidth=7;  ctx.strokeStyle='rgba(190,225,200,0.16)'; ctx.stroke();
+  ctx.lineWidth=2;  ctx.strokeStyle='rgba(215,240,225,0.30)'; ctx.stroke();
+  ctx.beginPath(); ctx.arc(0,0,R-15,0,TAU);
+  ctx.lineWidth=1.5; ctx.strokeStyle='rgba(160,200,175,0.11)'; ctx.stroke();
+  ctx.restore();
+}
+
+function drawPellet(p){
+  if(!onScreen(p.x,p.y)) return;
+  const v=visibility(p.x,p.y); if(v<=0.02) return;
+  const r=p.r, wob=Math.sin(p.wob*2.2)*0.12+1;
+  ctx.save();
+  ctx.globalAlpha=v;
+  ctx.translate(p.x,p.y);
+  const tone = p.kind==='corpse' ? [196,178,150] : p.kind==='burst' ? [186,190,164] : [172,186,164];
+  const g=ctx.createRadialGradient(-r*0.35,-r*0.35,r*0.1,0,0,r*1.25*wob);
+  g.addColorStop(0,`rgba(${tone[0]+40},${tone[1]+40},${tone[2]+40},0.72)`);
+  g.addColorStop(0.6,`rgba(${tone[0]},${tone[1]},${tone[2]},0.34)`);
+  g.addColorStop(1,`rgba(${tone[0]},${tone[1]},${tone[2]},0)`);
+  ctx.fillStyle=g;
+  ctx.beginPath(); ctx.arc(0,0,r*1.3*wob,0,TAU); ctx.fill();
+  ctx.strokeStyle=`rgba(225,240,220,${0.20*v})`; ctx.lineWidth=0.7;
+  ctx.beginPath(); ctx.arc(0,0,r*wob,0,TAU); ctx.stroke();
+  ctx.restore();
+}
+
+function drawParticle(q){
+  const v=visibility(q.x,q.y); if(v<=0.02) return;
+  ctx.save();
+  ctx.globalAlpha=clamp(q.life*1.6,0,1)*v*0.8;
+  ctx.fillStyle=q.col;
+  ctx.beginPath(); ctx.arc(q.x,q.y,q.r,0,TAU); ctx.fill();
+  ctx.restore();
+}
+
+function drawMicrobe(m){
+  if(!onScreen(m.x,m.y)) return;
+  const v=visibility(m.x,m.y); if(v<=0.02) return;
+  ctx.save();
+  ctx.globalAlpha=v; ctx.translate(m.x,m.y); ctx.rotate(m.angle);
+  const R=m.r, W=m.r*0.72;
+  // cilia fringe
+  ctx.strokeStyle='rgba(210,230,205,0.30)'; ctx.lineWidth=0.8;
+  ctx.beginPath();
+  for(let i=0;i<26;i++){
+    const a=i/26*TAU;
+    const px=Math.cos(a)*R, py=Math.sin(a)*W;
+    const wag=Math.sin(m.phase+i*0.55)*2.4;
+    ctx.moveTo(px,py);
+    ctx.lineTo(px+Math.cos(a)*(4.5+wag), py+Math.sin(a)*(4.5+wag));
+  }
+  ctx.stroke();
+  // body
+  const g=ctx.createRadialGradient(-R*0.3,-W*0.4,1,0,0,R*1.1);
+  g.addColorStop(0,'rgba(120,140,120,0.55)');
+  g.addColorStop(0.7,'rgba(48,58,50,0.60)');
+  g.addColorStop(1,'rgba(28,34,30,0.55)');
+  ctx.fillStyle=g;
+  ctx.beginPath(); ctx.ellipse(0,0,R,W,0,0,TAU); ctx.fill();
+  ctx.strokeStyle=m.hitFlash>0?`rgba(255,180,160,${0.5+m.hitFlash*0.4})`:'rgba(215,240,220,0.42)';
+  ctx.lineWidth=1.4; ctx.stroke();
+  // vacuoles
+  ctx.fillStyle='rgba(15,20,17,0.5)';
+  for(let i=0;i<3;i++){
+    ctx.beginPath();
+    ctx.arc(-R*0.3+i*R*0.34, Math.sin(i*2.1)*W*0.3, R*0.15,0,TAU); ctx.fill();
+  }
+  // health hint
+  if(m.hp<m.maxHp){
+    ctx.rotate(-m.angle);
+    const bw=R*1.8;
+    ctx.fillStyle='rgba(0,0,0,0.5)'; ctx.fillRect(-bw/2,-W-9,bw,2.5);
+    ctx.fillStyle='rgba(200,220,190,0.7)'; ctx.fillRect(-bw/2,-W-9,bw*(m.hp/m.maxHp),2.5);
+  }
+  ctx.restore();
+}
+
+/* ── bacterium ───────────────────────────────────────────────────────── */
+function capsulePath(c,L,Wd){
+  const hl=L/2, hw=Wd/2, r=hw;
+  c.beginPath();
+  c.moveTo(-hl+r,-hw);
+  c.lineTo(hl-r,-hw);
+  c.arc(hl-r,0,r,-Math.PI/2,Math.PI/2);
+  c.lineTo(-hl+r,hw);
+  c.arc(-hl+r,0,r,Math.PI/2,-Math.PI/2);
+  c.closePath();
+}
+
+function drawBacterium(b,heavy){
+  if(!onScreen(b.x,b.y)) return;
+  const own=b.colony.isPlayer;
+  const v = own ? 1 : visibility(b.x,b.y);
+  if(v<=0.02) return;
+
+  const col=b.colony.color;
+  const L=b.len, Wd=b.wid, T=b.traits;
+  const t=G.t;
+
+  ctx.save();
+  ctx.globalAlpha=v;
+  ctx.translate(b.x,b.y);
+  ctx.rotate(b.angle);
+
+  /* flagella — Speed */
+  if(T.speed>0){
+    const n=Math.min(5,1+Math.ceil(T.speed*0.8));
+    const len=16+T.speed*7;
+    ctx.strokeStyle=`rgba(220,240,225,${0.24+0.05*T.speed})`;
+    ctx.lineWidth=Math.min(1.5,0.75+T.speed*0.12);
+    for(let f=0;f<n;f++){
+      const off=(f-(n-1)/2)*(Wd*0.32);
+      ctx.beginPath();
+      ctx.moveTo(-L/2,off*0.5);
+      for(let s=1;s<=10;s++){
+        const u=s/10;
+        const x=-L/2-len*u;
+        const y=off*0.5+Math.sin(b.phase*2.4-u*6.5+f*1.1)*(2.2+u*3.4);
+        ctx.lineTo(x,y);
+      }
+      ctx.stroke();
+    }
+  } else {
+    // even a bare cell has a stub of a tail
+    ctx.strokeStyle='rgba(220,240,225,0.13)'; ctx.lineWidth=0.7;
+    ctx.beginPath(); ctx.moveTo(-L/2,0);
+    for(let s=1;s<=6;s++){const u=s/6;ctx.lineTo(-L/2-12*u,Math.sin(b.phase*2.2-u*5)*(1.4+u*1.8));}
+    ctx.stroke();
+  }
+
+  /* mandibles — Attack. Furled and dimmed while dividing: the cell is toothless
+     until the septum closes, and that should be readable at a glance. */
+  if(T.attack>0){
+    const sc=0.55+T.attack*0.42;
+    const dividing=b.replicating;
+    const gape=dividing?-0.14:(Math.sin(b.phase*3.2)*0.5+0.5)*0.28 + (b.eatFlash>0?0.35:0);
+    ctx.save();
+    if(dividing) ctx.globalAlpha=v*0.32;
+    ctx.strokeStyle=`rgba(235,245,230,${0.42+0.06*T.attack})`;
+    ctx.lineWidth=1.1+T.attack*0.35;
+    ctx.fillStyle='rgba(24,28,24,0.55)';
+    for(const s of [-1,1]){
+      ctx.save();
+      ctx.translate(L/2-1.5, s*Wd*0.24);
+      ctx.rotate(s*(0.22+gape));
+      ctx.beginPath();
+      ctx.moveTo(0,0);
+      ctx.quadraticCurveTo(5*sc, s*1.4*sc, 9.5*sc, s*(-1.6)*sc);
+      ctx.quadraticCurveTo(6.5*sc, s*2.4*sc, 0, s*2.1*sc);
+      ctx.closePath();
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  /* pili — Mutability */
+  if(T.mutation>0){
+    ctx.strokeStyle=`rgba(200,230,240,${0.16+0.05*T.mutation})`;
+    ctx.lineWidth=0.6;
+    const n=6+T.mutation*5;
+    ctx.beginPath();
+    for(let i=0;i<n;i++){
+      const u=(i/n)*2-1, s=(i%2)?1:-1;
+      const px=u*L*0.42, py=s*Wd*0.48;
+      const wig=Math.sin(t*3+i*1.7)*1.2;
+      ctx.moveTo(px,py);
+      ctx.lineTo(px+wig, py+s*(3+T.mutation*1.3));
+    }
+    ctx.stroke();
+  }
+
+  /* halo — the phase-contrast bright ring */
+  if(heavy){ ctx.shadowColor=col.glow; ctx.shadowBlur=12+ (b.selected?10:0); }
+  capsulePath(ctx,L+2.4,Wd+2.4);
+  ctx.strokeStyle=`rgba(232,244,232,${0.55})`;
+  ctx.lineWidth=2.0;
+  ctx.stroke();
+  ctx.shadowBlur=0;
+
+  /* body */
+  capsulePath(ctx,L,Wd);
+  const bg=ctx.createLinearGradient(0,-Wd/2,0,Wd/2);
+  bg.addColorStop(0,'#1a1d19');
+  bg.addColorStop(0.28,'#3d443a');
+  bg.addColorStop(0.48,'#525b4c');
+  bg.addColorStop(0.72,'#2c3229');
+  bg.addColorStop(1,'#14171400'.slice(0,7));
+  ctx.fillStyle=bg; ctx.fill();
+
+  // colony tint wash
+  ctx.save(); ctx.clip();
+  ctx.globalAlpha=v*0.30; ctx.fillStyle=col.tint;
+  ctx.fillRect(-L,-Wd,L*2,Wd*2);
+  ctx.globalAlpha=v;
+
+  /* granules — Metabolism (stored reserves) */
+  if(T.metabolism>0){
+    const n=Math.min(7,T.metabolism*2);
+    for(let i=0;i<n;i++){
+      const px=(-0.34+ (i/(Math.max(1,n-1)))*0.68)*L;
+      const py=Math.sin(i*2.4+b.id)*Wd*0.18;
+      const r=1.0+T.metabolism*0.28;
+      const gg=ctx.createRadialGradient(px-r*0.3,py-r*0.3,0,px,py,r*1.6);
+      gg.addColorStop(0,'rgba(230,240,220,0.55)');
+      gg.addColorStop(0.5,'rgba(20,24,20,0.75)');
+      gg.addColorStop(1,'rgba(20,24,20,0)');
+      ctx.fillStyle=gg;
+      ctx.beginPath(); ctx.arc(px,py,r*1.6,0,TAU); ctx.fill();
+    }
+  }
+
+  /* septa — Replication speed (pre-formed division bands) */
+  if(T.replication>0){
+    const n=Math.min(4,T.replication);
+    ctx.strokeStyle=`rgba(220,235,215,${0.22+0.07*T.replication})`;
+    ctx.lineWidth=0.8+T.replication*0.18;
+    for(let i=0;i<n;i++){
+      const px=(-0.3+ (i+0.5)/n*0.6)*L;
+      ctx.beginPath(); ctx.moveTo(px,-Wd/2); ctx.lineTo(px,Wd/2); ctx.stroke();
+    }
+  }
+
+  // specular sheen
+  ctx.globalAlpha=v*0.20;
+  ctx.fillStyle='#eaf2e6';
+  ctx.beginPath(); ctx.ellipse(-L*0.06,-Wd*0.26,L*0.34,Wd*0.13,0,0,TAU); ctx.fill();
+  ctx.globalAlpha=v;
+  ctx.restore();
+
+  /* eyespot — Vision */
+  if(T.vision>0){
+    const r=1.5+T.vision*0.85;
+    const ex=L*0.30;
+    ctx.beginPath(); ctx.arc(ex,0,r*1.9,0,TAU);
+    const eg=ctx.createRadialGradient(ex,0,0,ex,0,r*1.9);
+    eg.addColorStop(0,`rgba(255,250,220,${0.55+0.06*T.vision})`);
+    eg.addColorStop(0.42,'rgba(230,210,140,0.35)');
+    eg.addColorStop(1,'rgba(230,210,140,0)');
+    ctx.fillStyle=eg; ctx.fill();
+    ctx.beginPath(); ctx.arc(ex,0,r,0,TAU);
+    ctx.fillStyle='rgba(255,252,235,0.85)'; ctx.fill();
+    ctx.strokeStyle='rgba(40,44,36,0.7)'; ctx.lineWidth=0.7; ctx.stroke();
+  }
+
+  /* freshly mutated — a brief bloom around the new lineage */
+  if(b.mutFlash>0){
+    const u=clamp(b.mutFlash/1.6,0,1);
+    capsulePath(ctx,L+6+ (1-u)*10, Wd+6+(1-u)*10);
+    ctx.strokeStyle=`rgba(190,255,225,${u*0.7})`;
+    ctx.lineWidth=1.4; ctx.stroke();
+  }
+
+  /* damage flash */
+  if(b.hitFlash>0){
+    capsulePath(ctx,L+3,Wd+3);
+    ctx.strokeStyle=`rgba(255,140,110,${b.hitFlash*0.85})`;
+    ctx.lineWidth=1.8; ctx.stroke();
+  }
+
+  ctx.rotate(-b.angle);
+
+  /* selection ring */
+  if(b.selected){
+    ctx.beginPath();
+    ctx.arc(0,0,L*0.75+7,0,TAU);
+    ctx.strokeStyle=col.glow; ctx.lineWidth=1.2;
+    ctx.setLineDash([4,4]); ctx.lineDashOffset=-t*14;
+    ctx.globalAlpha=v*0.85; ctx.stroke();
+    ctx.setLineDash([]); ctx.globalAlpha=v;
+  }
+
+  /* bars */
+  const bw=Math.max(20,L*0.95), by=-L*0.6-9;
+  const ef=b.energy/b.maxEnergy;
+  ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.fillRect(-bw/2,by,bw,3);
+  const ec = ef>0.6? '#a8e8b8' : ef>0.3? '#e0d090' : '#e08a78';
+  ctx.fillStyle=ec; ctx.fillRect(-bw/2,by,bw*ef,3);
+  ctx.strokeStyle='rgba(255,255,255,0.16)'; ctx.lineWidth=0.5;
+  ctx.strokeRect(-bw/2,by,bw,3);
+
+  // a pip beside the bar marks the standing mode: forage (colony tint) or attack (red)
+  if(own && b.mode!=='idle'){
+    ctx.fillStyle = b.mode==='attack' ? '#e8705a' : b.mode==='hunt' ? '#e8b878' : col.glow;
+    ctx.beginPath(); ctx.arc(-bw/2-4,by+1.5,1.7,0,TAU); ctx.fill();
+  }
+
+  if(b.replicating){
+    const rp=b.replT/b.replDuration;
+    ctx.fillStyle='rgba(0,0,0,0.55)'; ctx.fillRect(-bw/2,by-5,bw,3);
+    ctx.fillStyle=col.glow; ctx.fillRect(-bw/2,by-5,bw*rp,3);
+    // constriction glow at the midline
+    ctx.globalAlpha=v*0.5*(0.5+0.5*Math.sin(t*8));
+    ctx.strokeStyle=col.glow; ctx.lineWidth=1.4;
+    ctx.beginPath(); ctx.arc(0,0,L*0.5,0,TAU); ctx.stroke();
+    ctx.globalAlpha=v;
+  }
+
+  ctx.restore();
+}
+
+/* ── fog of war ──────────────────────────────────────────────────────── */
+function drawFog(){
+  const fw=fogC.width, fh=fogC.height, k=fw/W;
+  fogX.setTransform(1,0,0,1,0,0);
+  fogX.globalCompositeOperation='source-over';
+  fogX.fillStyle='rgba(3,5,4,1)';
+  fogX.fillRect(0,0,fw,fh);
+
+  // remembered ground — dim, colourless
+  fogX.globalCompositeOperation='destination-out';
+  fogX.globalAlpha=0.55;
+  const R=CFG.dishR;
+  const sx=w2sx(-R)*k, sy=w2sy(-R)*k, sw=2*R*G.cam.zoom*k;
+  fogX.drawImage(expC,sx,sy,sw,sw);
+  fogX.globalAlpha=1;
+
+  // live light bubbles
+  for(const b of G.player.units){
+    const cx=w2sx(b.x)*k, cy=w2sy(b.y)*k, r=b.vision*G.cam.zoom*k;
+    if(cx<-r||cy<-r||cx>fw+r||cy>fh+r) continue;
+    const g=fogX.createRadialGradient(cx,cy,0,cx,cy,r);
+    g.addColorStop(0,'rgba(0,0,0,1)');
+    g.addColorStop(0.62,'rgba(0,0,0,0.97)');
+    g.addColorStop(0.86,'rgba(0,0,0,0.55)');
+    g.addColorStop(1,'rgba(0,0,0,0)');
+    fogX.fillStyle=g;
+    fogX.beginPath(); fogX.arc(cx,cy,r,0,TAU); fogX.fill();
+  }
+  fogX.globalCompositeOperation='source-over';
+
+  ctx.save();
+  ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(fogC,0,0,W,H);
+  ctx.restore();
+
+  // faint focal rim on each light bubble — the edge of the focal plane
+  ctx.save();
+  ctx.globalCompositeOperation='lighter';
+  for(const b of G.player.units){
+    const cx=w2sx(b.x), cy=w2sy(b.y), r=b.vision*G.cam.zoom;
+    const g=ctx.createRadialGradient(cx,cy,r*0.72,cx,cy,r);
+    g.addColorStop(0,'rgba(150,200,175,0)');
+    g.addColorStop(0.8,'rgba(150,200,175,0.030)');
+    g.addColorStop(1,'rgba(150,200,175,0)');
+    ctx.fillStyle=g;
+    ctx.beginPath(); ctx.arc(cx,cy,r,0,TAU); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ── optics: vignette, aberration, grain ─────────────────────────────── */
+let grain=null, grainT=0;
+function makeGrain(){
+  const g=document.createElement('canvas'); g.width=g.height=128;
+  const gx=g.getContext('2d'); const img=gx.createImageData(128,128);
+  for(let i=0;i<img.data.length;i+=4){
+    const v=200+Math.random()*55|0;
+    img.data[i]=img.data[i+1]=img.data[i+2]=v;
+    img.data[i+3]=Math.random()*22|0;
+  }
+  gx.putImageData(img,0,0); return g;
+}
+function drawOptics(){
+  const cx=W/2, cy=H/2, R=Math.hypot(W,H)/2;
+  // vignette / out-of-focus falloff
+  const g=ctx.createRadialGradient(cx,cy,R*0.52,cx,cy,R*1.05);
+  g.addColorStop(0,'rgba(0,0,0,0)');
+  g.addColorStop(0.72,'rgba(2,5,4,0.22)');
+  g.addColorStop(1,'rgba(1,3,2,0.72)');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+
+  // cool optical cast
+  ctx.save();
+  ctx.globalCompositeOperation='overlay';
+  const t=ctx.createLinearGradient(0,0,0,H);
+  t.addColorStop(0,'rgba(120,160,150,0.10)');
+  t.addColorStop(1,'rgba(90,110,120,0.10)');
+  ctx.fillStyle=t; ctx.fillRect(0,0,W,H);
+  ctx.restore();
+
+  // sensor grain
+  if(!grain) grain=makeGrain();
+  grainT+=1;
+  ctx.save();
+  ctx.globalAlpha=0.055;
+  const ox=(grainT*37)%128, oy=(grainT*53)%128;
+  const p=ctx.createPattern(grain,'repeat');
+  ctx.translate(-ox,-oy);
+  ctx.fillStyle=p; ctx.fillRect(0,0,W+128,H+128);
+  ctx.restore();
+}
+
+/* ── selection rectangle ─────────────────────────────────────────────── */
+function drawSelectionBox(){
+  if(!drag.active||!drag.isBox) return;
+  const x=Math.min(drag.x0,drag.x1), y=Math.min(drag.y0,drag.y1);
+  const w=Math.abs(drag.x1-drag.x0), h=Math.abs(drag.y1-drag.y0);
+  ctx.save();
+  ctx.fillStyle='rgba(140,230,190,0.10)';
+  ctx.strokeStyle='rgba(160,240,200,0.65)';
+  ctx.lineWidth=1;
+  ctx.fillRect(x,y,w,h); ctx.strokeRect(x+0.5,y+0.5,w,h);
+  ctx.restore();
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   INPUT
+   ══════════════════════════════════════════════════════════════════════ */
+const keys=Object.create(null);
+const drag={active:false,isBox:false,x0:0,y0:0,x1:0,y1:0,button:0};
+let panning=false, panLast={x:0,y:0};
+
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+
+canvas.addEventListener('mousedown',e=>{
+  if(G.mode!=='play'&&G.mode!=='pause') return;
+  if(e.button===1){ panning=true; panLast={x:e.clientX,y:e.clientY}; e.preventDefault(); return; }
+  if(e.button===2){ issueMove(s2wx(e.clientX),s2wy(e.clientY)); return; }
+  drag.active=true; drag.isBox=false; drag.button=0;
+  drag.x0=drag.x1=e.clientX; drag.y0=drag.y1=e.clientY;
+});
+
+function applyBoxSelection(additive){
+  const x0=Math.min(drag.x0,drag.x1), x1=Math.max(drag.x0,drag.x1);
+  const y0=Math.min(drag.y0,drag.y1), y1=Math.max(drag.y0,drag.y1);
+  const hits=G.player.units.filter(b=>{
+    const sx=w2sx(b.x), sy=w2sy(b.y);
+    return sx>=x0&&sx<=x1&&sy>=y0&&sy<=y1;
+  });
+  setSelection(hits,additive);
+  drag.active=false; drag.isBox=false;
+}
+
+window.addEventListener('mousemove',e=>{
+  if(panning){
+    G.cam.tx-=(e.clientX-panLast.x)/G.cam.zoom;
+    G.cam.ty-=(e.clientY-panLast.y)/G.cam.zoom;
+    G.cam.x=G.cam.tx; G.cam.y=G.cam.ty;
+    panLast={x:e.clientX,y:e.clientY};
+    return;
+  }
+  if(!drag.active) return;
+  drag.x1=e.clientX; drag.y1=e.clientY;
+  if(Math.abs(drag.x1-drag.x0)>5||Math.abs(drag.y1-drag.y0)>5) drag.isBox=true;
+});
+
+window.addEventListener('mouseup',e=>{
+  if(e.button===1){ panning=false; return; }
+  if(!drag.active) return;
+  drag.active=false;
+  if(G.mode!=='play'&&G.mode!=='pause') return;
+
+  if(drag.isBox){ applyBoxSelection(e.shiftKey); return; }
+
+  // plain click
+  const wx=s2wx(e.clientX), wy=s2wy(e.clientY);
+  const hit=pickBacterium(wx,wy) || pickMicrobe(wx,wy);
+  if(hit && hit.colony && hit.colony.isPlayer){
+    setSelection([hit], e.shiftKey);
+  } else if(hit){
+    // clicking a rival cell or an amoeba sends the selection after it
+    if(G.selection.length){ chaseTarget(hit); }
+    else setSelection([],false);
+  } else if(G.selection.length){
+    issueMove(wx,wy);
+  } else {
+    setSelection([],false);
+  }
+});
+
+canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const f=Math.exp(-e.deltaY*0.0013);
+  const before={x:s2wx(e.clientX),y:s2wy(e.clientY)};
+  G.cam.tz=clamp(G.cam.tz*f,0.22,2.2);
+  G.cam.zoom=G.cam.tz;
+  const after={x:s2wx(e.clientX),y:s2wy(e.clientY)};
+  G.cam.tx+=before.x-after.x; G.cam.ty+=before.y-after.y;
+  G.cam.x=G.cam.tx; G.cam.y=G.cam.ty;
+},{passive:false});
+
+/* an amoeba you can see, near the cursor */
+function pickMicrobe(wx,wy){
+  let best=null,bd=1e9;
+  for(const m of G.microbes){
+    if(visibility(m.x,m.y)<0.05) continue;
+    const d=dist2(wx,wy,m.x,m.y), r=m.r+9;
+    if(d<r*r&&d<bd){ bd=d; best=m; }
+  }
+  return best;
+}
+function pickBacterium(wx,wy){
+  let best=null,bd=1e9;
+  for(const c of G.colonies){
+    if(!c.isPlayer){
+      // can't click what you can't see
+      for(const b of c.units){
+        if(visibility(b.x,b.y)<0.05) continue;
+        const d=dist2(wx,wy,b.x,b.y), r=(b.len*0.6+8);
+        if(d<r*r&&d<bd){bd=d;best=b;}
+      }
+    } else {
+      for(const b of c.units){
+        const d=dist2(wx,wy,b.x,b.y), r=(b.len*0.6+8);
+        if(d<r*r&&d<bd){bd=d;best=b;}
+      }
+    }
+  }
+  return best;
+}
+
+function setSelection(list,additive){
+  if(!additive){ for(const b of G.selection) b.selected=false; G.selection.length=0; }
+  for(const b of list){ if(!b.selected){ b.selected=true; G.selection.push(b); } }
+  if(list.length) SFX.tick();
+  updateSelPanel();
+}
+
+/* send everything selected after one living target — rival cell or amoeba */
+function chaseTarget(t){
+  for(const b of G.selection){
+    b.steer=null; b.foraging=false;
+    b.chase=t; b.moveTarget={x:t.x,y:t.y};
+    b.autoChase=false;        // your order — not leashed to the cell's sight
+  }
+  pingOrder(t.x,t.y);
+}
+
+function issueMove(wx,wy){
+  if(!G.selection.length) return;
+  if(!inDish(wx,wy,20)){ const a=Math.atan2(wy,wx); wx=Math.cos(a)*(CFG.dishR-20); wy=Math.sin(a)*(CFG.dishR-20); }
+  const n=G.selection.length;
+  const c=centroid(G.selection);
+  for(let i=0;i<n;i++){
+    const b=G.selection[i];
+    // keep formation offsets so a group doesn't pile onto one pixel
+    const ox=n>1?(b.x-c.x)*0.35:0, oy=n>1?(b.y-c.y)*0.35:0;
+    b.steer=null; b.chase=null; b.foraging=false;
+    b.moveTarget={x:wx+ox,y:wy+oy};
+  }
+  pingOrder(wx,wy);
+}
+
+let orderPings=[];
+function pingOrder(x,y){ orderPings.push({x,y,t:0}); SFX.order(); }
+function drawPings(dt){
+  ctx.save();
+  for(let i=orderPings.length-1;i>=0;i--){
+    const p=orderPings[i]; p.t+=dt;
+    if(p.t>0.8){ orderPings.splice(i,1); continue; }
+    const u=p.t/0.8;
+    ctx.globalAlpha=(1-u)*0.8;
+    ctx.strokeStyle='#8fe6c0'; ctx.lineWidth=1.2;
+    ctx.beginPath();
+    ctx.arc(w2sx(p.x),w2sy(p.y),(6+u*20)*Math.max(0.5,G.cam.zoom),0,TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+window.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  keys[k]=true;
+  if(k===' ') e.preventDefault();
+  if(e.key==='Tab') e.preventDefault();
+
+  if(G.mode==='menu'){ if(k==='enter') startFromMenu(); return; }
+  if(G.mode==='win'||G.mode==='lose'){ if(k==='enter'||k==='r'||k==='n') showMenu(); return; }
+
+  // Esc clears the selection first — pausing only when there's nothing to clear.
+  if(k==='escape'){
+    if(G.selection.length){ setSelection([],false); toast('Selection cleared'); }
+    else togglePause();
+  }
+  if(k==='p') togglePause();
+  if(k==='n') armRestart();
+  if(k==='m') toggleAudio();
+  if(k==='f') setMode('forage');
+  if(k==='h') setMode('hunt');
+  if(k==='g') setMode('attack');
+  if(k==='?'||k==='/'){
+    const el=document.getElementById('hud-help'); el.classList.toggle('hidden');
+  }
+  if(k===' '){
+    // a halt is also a return to idle, so nothing wanders off again
+    for(const b of G.selection){ b.stop(); b.mode='idle'; }
+    if(G.selection.length) toast('Halted — set to idle');
+  }
+  if(k==='r'){
+    let ok=0,low=0;
+    for(const b of G.selection){
+      const r=startReplication(b);
+      if(r==='ok') ok++; else if(r==='energy') low++;
+    }
+    if(ok) toast('Binary fission ×'+ok);
+    else if(low) toast('Insufficient energy to divide');
+  }
+  if(e.key==='Tab'){
+    // second tap clears, so Tab-Tab is a quick deselect
+    const all=G.player.units;
+    if(all.length && all.every(b=>b.selected)){ setSelection([],false); toast('Selection cleared'); }
+    else { setSelection(all.slice(),false); toast('All cells selected'); }
+  }
+  if(k==='c'){ const c=centroid(G.selection.length?G.selection:G.player.units); G.cam.tx=c.x;G.cam.ty=c.y; }
+});
+window.addEventListener('keyup',e=>{ keys[e.key.toLowerCase()]=false; });
+
+// A drag whose mouseup lands outside the window would otherwise latch the
+// selection box on forever; drop all transient input state when focus leaves.
+function cancelInput(){
+  for(const k in keys) keys[k]=false;
+  drag.active=false; drag.isBox=false; panning=false;
+}
+window.addEventListener('blur',cancelInput);
+document.addEventListener('mouseleave',()=>{
+  // Dragging past the window edge should still commit the box, not swallow it.
+  if(drag.active&&drag.isBox&&(G.mode==='play'||G.mode==='pause')) applyBoxSelection(false);
+  drag.active=false; drag.isBox=false; panning=false;
+});
+
+function handleHeldKeys(dt){
+  // WASD direct steering of the current selection
+  let dx=0,dy=0;
+  if(keys['w'])dy-=1; if(keys['s'])dy+=1; if(keys['a'])dx-=1; if(keys['d'])dx+=1;
+  if(dx||dy){
+    const m=Math.hypot(dx,dy);
+    for(const b of G.selection){ b.chase=null; b.moveTarget=null; b.foraging=false; b.steer={x:dx/m,y:dy/m}; }
+  } else {
+    for(const b of G.selection) if(b.steer) b.steer=null;
+  }
+  // arrow-key stage pan
+  let px=0,py=0;
+  if(keys['arrowleft'])px-=1; if(keys['arrowright'])px+=1;
+  if(keys['arrowup'])py-=1; if(keys['arrowdown'])py+=1;
+  if(px||py){
+    const s=620*dt/G.cam.zoom;
+    G.cam.tx+=px*s; G.cam.ty+=py*s; G.cam.x=G.cam.tx; G.cam.y=G.cam.ty;
+  }
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   HUD
+   ══════════════════════════════════════════════════════════════════════ */
+const elColonies=document.getElementById('hud-colonies');
+const elFood=document.getElementById('hud-food');
+const elClock=document.getElementById('clock');
+const elSel=document.getElementById('hud-sel');
+const elToast=document.getElementById('toast');
+
+function toast(msg){ elToast.textContent=msg; elToast.style.opacity='1'; G.toastT=2.4; }
+
+/* ── pause / restart controls ────────────────────────────────────────── */
+const btnPause=document.getElementById('btn-pause');
+const btnRestart=document.getElementById('btn-restart');
+let armedAt=0, armTimer=0;
+const ARM_WINDOW=3500;   // how long the confirm stays live
+const ARM_GUARD=280;     // a double-click must not commit the second press
+
+function togglePause(){
+  if(G.mode!=='play'&&G.mode!=='pause') return;
+  G.mode = G.mode==='play' ? 'pause' : 'play';
+  btnPause.textContent = G.mode==='pause' ? 'resume' : 'pause';
+  SFX.pauseTone(G.mode==='pause');
+  toast(G.mode==='pause'?'Paused':'Resumed');
+}
+function disarmRestart(){
+  armedAt=0;
+  if(armTimer){ clearTimeout(armTimer); armTimer=0; }
+  btnRestart.textContent='restart'; btnRestart.classList.remove('warn');
+}
+function armRestart(){
+  if(G.mode==='menu') return;
+  if(G.mode==='win'||G.mode==='lose'){ disarmRestart(); showMenu(); return; }
+  // abandoning a live match takes a second, deliberate press
+  const since=armedAt?Date.now()-armedAt:Infinity;
+  if(since>ARM_GUARD && since<ARM_WINDOW){ disarmRestart(); showMenu(); return; }
+  if(since<=ARM_GUARD) return;                 // stray double-click, ignore
+  armedAt=Date.now();
+  btnRestart.textContent='abandon?';
+  btnRestart.classList.add('warn');
+  toast('Press again to abandon this culture');
+  if(armTimer) clearTimeout(armTimer);
+  armTimer=setTimeout(disarmRestart,ARM_WINDOW);
+}
+const btnAudio=document.getElementById('btn-audio');
+function syncAudioLabel(){
+  btnAudio.textContent='audio: '+(SFX.on?'on':'off');
+  btnAudio.classList.toggle('sel-on',SFX.on);
+}
+function toggleAudio(){
+  SFX.on=!SFX.on;
+  // this is the master switch: it silences the score as well as the effects
+  if(SFX.master) SFX.master.gain.value = SFX.on ? 0.30 : 0;
+  if(SFX.on){ SFX.init(); SFX.resume(); SFX.ui(); }
+  syncAudioLabel();
+  toast(SFX.on?'Audio on':'Audio muted');
+}
+btnAudio.addEventListener('click',()=>{ toggleAudio(); btnAudio.blur(); });
+
+const btnMusic=document.getElementById('btn-music');
+function syncMusicLabel(){
+  btnMusic.textContent='music: '+(SFX.musicOn?'on':'off');
+  btnMusic.classList.toggle('sel-on',SFX.musicOn);
+}
+function toggleMusic(){
+  SFX.musicOn=!SFX.musicOn;
+  if(SFX.musicOn){ SFX.init(); SFX.resume(); SFX.startMusic(); }
+  else SFX.stopMusic();
+  syncMusicLabel();
+  toast(SFX.musicOn?'Score on':'Score off');
+}
+btnMusic.addEventListener('click',()=>{ toggleMusic(); btnMusic.blur(); });
+
+const btnFull=document.getElementById('btn-full');
+const isFullscreen=()=>!!(document.fullscreenElement||document.webkitFullscreenElement);
+function syncFullLabel(){
+  const on=isFullscreen();
+  btnFull.textContent = on ? 'windowed' : 'fullscreen';
+  btnFull.classList.toggle('sel-on',on);
+}
+function toggleFullscreen(){
+  const el=document.documentElement;
+  if(!isFullscreen()){
+    const req=el.requestFullscreen||el.webkitRequestFullscreen;
+    if(!req){ toast('Fullscreen unsupported — try F11'); return; }
+    Promise.resolve(req.call(el)).catch(()=>toast('Fullscreen blocked — try F11'));
+  } else {
+    const exit=document.exitFullscreen||document.webkitExitFullscreen;
+    if(exit) Promise.resolve(exit.call(document)).catch(()=>{});
+  }
+}
+btnFull.addEventListener('click',()=>{ SFX.ui(); toggleFullscreen(); btnFull.blur(); });
+// covers F11 and Esc-to-exit as well as the button
+document.addEventListener('fullscreenchange',()=>{ syncFullLabel(); resize(); });
+document.addEventListener('webkitfullscreenchange',()=>{ syncFullLabel(); resize(); });
+syncFullLabel();   // in case the page loaded already fullscreen
+
+const btnMode=document.getElementById('btn-mode');
+
+const MODES=['idle','forage','hunt','attack'];
+/* Pressing a mode key sets it; pressing it again on cells already in that mode
+   returns them to idle, so every key is its own toggle. */
+function setMode(mode){
+  const sel=G.selection;
+  if(!sel.length){ toast('Select cells first — mode is set per cell'); return; }
+  const target = sel.every(b=>b.mode===mode) ? 'idle' : mode;
+  for(const b of sel){
+    b.mode=target;
+    if(target==='idle'){ b.autoChase=false; if(b.foraging){ b.foraging=false; b.moveTarget=null; b.chase=null; } }
+  }
+  SFX.mode(target);
+  toast(target[0].toUpperCase()+target.slice(1)+': '+sel.length+(sel.length>1?' cells':' cell'));
+  syncModeLabel();
+}
+function cycleMode(){
+  const sel=G.selection;
+  if(!sel.length){ toast('Select cells first — mode is set per cell'); return; }
+  const m=sel[0].mode, uniform=sel.every(b=>b.mode===m);
+  setMode(uniform ? MODES[(MODES.indexOf(m)+1)%MODES.length] : 'forage');
+}
+function syncModeLabel(){
+  const sel=G.selection;
+  let label,cls='';
+  if(!sel.length) label='mode: —';
+  else {
+    const m=sel[0].mode;
+    if(sel.every(b=>b.mode===m)){ label='mode: '+m; cls=m; }
+    else label='mode: mixed';
+  }
+  if(btnMode.textContent!==label) btnMode.textContent=label;
+  btnMode.classList.toggle('sel-on',cls==='forage');
+  btnMode.classList.toggle('sel-hunt',cls==='hunt');
+  btnMode.classList.toggle('sel-atk',cls==='attack');
+}
+btnMode.addEventListener('click',()=>{ cycleMode(); btnMode.blur(); });
+
+btnPause.addEventListener('click',()=>{ togglePause(); btnPause.blur(); });
+btnRestart.addEventListener('click',()=>{ SFX.ui(); armRestart(); btnRestart.blur(); });
+
+let hudT=0;
+function updateHUD(dt){
+  G.toastT-=dt; if(G.toastT<=0) elToast.style.opacity='0';
+  hudT-=dt; if(hudT>0) return; hudT=0.15;
+
+  const mm=Math.floor(G.t/60), ss=Math.floor(G.t%60);
+  elClock.textContent=(mm<10?'0':'')+mm+':'+(ss<10?'0':'')+ss;
+
+  let html='';
+  for(const c of G.colonies){
+    const known = c.isPlayer ? c.pop : countVisible(c);
+    html+=`<div class="colrow ${c.pop===0?'dead':''}">
+      <span class="swatch" style="background:${c.color.hex};color:${c.color.hex}"></span>
+      <span class="nm">${c.name}</span>
+      <span class="ct">${c.isPlayer?c.pop:(c.pop===0?0:(known?known+'+':'?'))}</span></div>`;
+  }
+  elColonies.innerHTML=html;
+  elFood.textContent=`organic matter ${G.pellets.length}  ·  protists ${G.microbes.length}`;
+  updateSelPanel();
+}
+function countVisible(c){ let n=0; for(const b of c.units) if(visibility(b.x,b.y)>0.05) n++; return n; }
+
+function updateSelPanel(){
+  const sel=G.selection.filter(b=>b.alive);
+  if(sel.length!==G.selection.length){ G.selection=sel; }
+  syncModeLabel();
+  if(!sel.length){ elSel.classList.add('hidden'); return; }
+  elSel.classList.remove('hidden');
+  const b=sel[0];
+  let rows='';
+  for(const [key,label,feature] of TRAITS){
+    const lvl=b.traits[key];
+    let pips='';
+    for(let i=0;i<6;i++) pips+=`<span class="pip ${i<lvl?'on':''}"></span>`;
+    rows+=`<div class="trait"><span class="tn">${label}${lvl?' +'+lvl:''}</span>
+      <span class="pips">${pips}</span>
+      <span class="muted" style="margin-left:auto;font-size:9.5px">${feature}</span></div>`;
+  }
+  const ef=b.energy/b.maxEnergy;
+  const ec = ef>0.6? '#a8e8b8' : ef>0.3? '#e0d090' : '#e08a78';
+  const state = b.replicating ? `dividing ${Math.round(b.replT/b.replDuration*100)}%`
+              : b.foraging ? ((b.chase&&b.chase.colony)?'hunting':'foraging')
+              : b.moveTarget ? (b.chase?'pursuing':'in transit')
+              : 'idle';
+  const mode=b.mode;
+  const modeCol = b.mode==='attack' ? '#e08a78' : b.mode==='hunt' ? '#e8b878'
+                : b.mode==='forage' ? 'var(--accent)' : 'var(--ink)';
+
+  elSel.innerHTML=`
+    <h2>Cell #${b.id} <span class="muted" style="float:right;letter-spacing:.04em">gen ${b.generation}</span></h2>
+    <div class="muted" style="margin-bottom:4px">${sel.length>1?sel.length+' cells selected · showing lead':'single cell'} · ${state}
+      · mode <b style="color:${modeCol}">${mode}</b></div>
+    <div class="bar"><i style="background:${ec};transform:scaleX(${ef.toFixed(3)})"></i></div>
+    <div class="muted" style="margin:-3px 0 7px;font-size:10px">energy ${b.energy.toFixed(0)} / ${b.maxEnergy.toFixed(0)}
+      · swim cost ${(CFG.drainMove*b.metabMult).toFixed(2)}/s · idle free · divide at ${CFG.replMin}</div>
+    ${rows}
+    <div class="muted" style="margin-top:6px;font-size:10px">
+      spd ${b.speed.toFixed(0)} · atk ${b.attack.toFixed(1)} · vis ${b.vision|0} · mut ${(b.mutChance*100)|0}%</div>`;
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   MENUS
+   ══════════════════════════════════════════════════════════════════════ */
+const overlay=document.getElementById('overlay');
+const card=document.getElementById('card');
+let menuOpponents=1, menuDiff='active';
+
+function showMenu(){
+  G.mode='menu';
+  SFX.stopMusic();
+  disarmRestart();
+  btnPause.textContent='pause';
+  overlay.classList.remove('hidden');
+  card.innerHTML=`
+    <h1>Petri</h1>
+    <div class="sub">
+      A single dish under phase contrast. You steer one bacterial culture; rival isolates
+      steer their own. A resting cell holds its energy indefinitely — swimming is what burns it,
+      so every order you give has a metabolic price. Eat, divide, and let mutation do the rest.
+      Every mutation grows a real appendage on the cell body, so a lineage's build is legible
+      at a glance down the barrel of the scope.
+    </div>
+
+    <h3>Rival isolates</h3>
+    <div class="opts" id="opt-opp">
+      ${[1,2,3].map(n=>`<button class="opt ${n===menuOpponents?'sel':''}" data-n="${n}">${n} isolate${n>1?'s':''}<small>${n===1?'a duel':n===2?'three-way dish':'crowded plate'}</small></button>`).join('')}
+    </div>
+
+    <h3>Rival behaviour</h3>
+    <div class="opts" id="opt-diff">
+      ${Object.entries(DIFFICULTIES).map(([k,d])=>`<button class="opt ${k===menuDiff?'sel':''}" data-k="${k}">${d.label}<small>${d.note}</small></button>`).join('')}
+    </div>
+
+    <h3>Reading a cell</h3>
+    <div class="legend">
+      <div><b>Mandibles</b> at the head — Attack</div>
+      <div><b>Flagella</b> at the tail — Speed</div>
+      <div><b>Granules</b> inside — Metabolism</div>
+      <div><b>Septal bands</b> — Replication speed</div>
+      <div><b>Pili</b> along the flank — Mutability</div>
+      <div><b>Eyespot</b> — Vision radius</div>
+    </div>
+
+    <h3>Objective</h3>
+    <div class="sub" style="margin:0">
+      Consume every rival cell. Lose every cell of your own and the culture fails.
+      Corpses are food — including yours.
+    </div>
+
+    <button id="start">Inoculate the dish</button>`;
+
+  card.querySelector('#opt-opp').addEventListener('click',e=>{
+    const b=e.target.closest('.opt'); if(!b) return;
+    SFX.init(); SFX.uiPick();          // clicking here is a gesture — safe to arm audio
+    menuOpponents=+b.dataset.n;
+    card.querySelectorAll('#opt-opp .opt').forEach(o=>o.classList.toggle('sel',o===b));
+  });
+  card.querySelector('#opt-diff').addEventListener('click',e=>{
+    const b=e.target.closest('.opt'); if(!b) return;
+    SFX.init(); SFX.uiPick();
+    menuDiff=b.dataset.k;
+    card.querySelectorAll('#opt-diff .opt').forEach(o=>o.classList.toggle('sel',o===b));
+  });
+  card.querySelector('#start').addEventListener('click',startFromMenu);
+}
+function startFromMenu(){
+  overlay.classList.add('hidden');
+  SFX.init();            // this click is the gesture browsers require for audio
+  SFX.startSting();
+  SFX.startMusic();
+  newGame(menuOpponents,menuDiff);
+}
+
+function endGame(won){
+  if(G.mode==='win'||G.mode==='lose') return;
+  G.mode=won?'win':'lose';
+  SFX.stopMusic();
+  SFX.fanfare(won);
+  const p=G.player;
+  const best=p.units.reduce((a,b)=>(!a||b.traitTotal>a.traitTotal)?b:a,null);
+  const mm=Math.floor(G.t/60), ss=Math.floor(G.t%60);
+  let bestLine='—';
+  if(best){
+    const parts=TRAITS.filter(t=>best.traits[t[0]]>0).map(t=>'+'+best.traits[t[0]]+' '+t[1]);
+    bestLine=parts.length?parts.join(', '):'wild type, unmutated';
+  }
+  overlay.classList.remove('hidden');
+  card.innerHTML=`
+    <h1 class="end-title">${won?'Dominant':'Culture lost'}</h1>
+    <div class="sub">${won
+      ? 'Every rival isolate has been consumed. The dish is yours.'
+      : 'The last of your cells has lysed. The plate belongs to something else now.'}</div>
+    <h3>Post-mortem</h3>
+    <div style="font-size:12px;line-height:1.9">
+      <div>elapsed <b>${(mm<10?'0':'')+mm}:${(ss<10?'0':'')+ss}</b></div>
+      <div>peak population <b>${p.peak}</b> · surviving <b>${p.pop}</b></div>
+      <div>most-evolved lineage <b>${bestLine}</b></div>
+      ${G.colonies.filter(c=>!c.isPlayer).map(c=>
+        `<div>${c.name} — peak <b>${c.peak}</b>, ${c.pop?('<b>'+c.pop+'</b> surviving'):'extinguished'}</div>`).join('')}
+    </div>
+    <button id="start">New culture</button>`;
+  card.querySelector('#start').addEventListener('click',showMenu);
+}
+
+/* ══════════════════════════════════════════════════════════════════════
+   LOOP
+   ══════════════════════════════════════════════════════════════════════ */
+let last=performance.now();
+function frame(now){
+  let dt=(now-last)/1000; last=now;
+  dt=Math.min(dt,0.05);
+
+  if(G.mode==='play'){
+    handleHeldKeys(dt);
+    update(dt);
+  }
+  if(G.mode!=='menu'){
+    render();
+    drawPings(G.mode==='play'?dt:0);
+    updateHUD(dt);
+    if(G.mode==='pause'){
+      ctx.save();
+      ctx.fillStyle='rgba(2,5,4,0.45)'; ctx.fillRect(0,0,W,H);
+      ctx.fillStyle='rgba(200,230,210,0.75)';
+      ctx.font='300 13px Consolas,monospace'; ctx.textAlign='center';
+      ctx.letterSpacing='0.3em';
+      ctx.fillText('PAUSED',W/2,H/2);
+      ctx.restore();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+window.__petri=G; window.__step=function(dt,n){for(var i=0;i<n;i++) update(dt);}; window.__sfx=SFX;  // dev hooks
+resize();
+showMenu();
+requestAnimationFrame(frame);
+
+})();
+</script>
+</body>
+</html>
